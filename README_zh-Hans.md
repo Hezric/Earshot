@@ -8,6 +8,8 @@
 
 ## 构建与安装
 
+从 [耳畔 1.0.0](https://github.com/Hezric/Earshot/releases/tag/v1.0.0) 下载 `Earshot-1.0.0.apk`，按 `SHA256SUMS.txt` 核对摘要后安装。升级时请保持签名一致。如需自行构建，请按下文操作。
+
 适用于 Android 12 及以上版本，主要面向三星 One UI。用 Git 克隆仓库，备好 Python 3.11+、wget、JDK 17（`JAVA_HOME`）、Android SDK（`ANDROID_HOME`）和 platform-tools。将 SDK 命令行工具加入 PATH，在仓库根目录执行以下命令。
 
 ```sh

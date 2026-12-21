@@ -8,6 +8,8 @@ Earshot puts a Bluetooth audio icon in your Android status bar. It knows seven k
 
 ## Build and install
 
+Download [Earshot 1.0.0](https://github.com/Hezric/Earshot/releases/tag/v1.0.0) and verify `Earshot-1.0.0.apk` against `SHA256SUMS.txt` before installing. Keep using the same signing key for updates. For a personal build, follow the steps below.
+
 For Android 12 or later, designed for Samsung One UI. Build from a Git checkout with Python 3.11+, wget, JDK 17 (`JAVA_HOME`), Android SDK (`ANDROID_HOME`) and platform-tools. With the SDK command-line tools on your path, run:
 
 ```sh
