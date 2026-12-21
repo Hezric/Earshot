@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Match the 39 px shade icon box at 420 dpi so SystemUI centers its shadow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16.38095dp"
+    android:height="14.857143dp"
+    android:viewportWidth="16.38095"
+    android:viewportHeight="14.857143">
+    <group android:translateY="-4.571428" android:translateX="-3.80953">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.438"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M6.819,11.404L17.526,11.404A1.147,1.147 0 0,1 18.673,12.551L18.673,14.463A1.147,1.147 0 0,1 17.526,15.61L6.819,15.61A1.147,1.147 0 0,1 5.672,14.463L5.672,12.551A1.147,1.147 0 0,1 6.819,11.404Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.438"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M7.392,11.404L8.922,6.815L15.423,6.815L16.953,11.404" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7.086,13.507A0.688,0.688 0 0,1 8.463,13.507A0.688,0.688 0 0,1 7.086,13.507Z M15.882,13.507A0.688,0.688 0 0,1 17.259,13.507A0.688,0.688 0 0,1 15.882,13.507Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.245,15.61L8.157,15.61A0.191,0.191 0 0,1 8.348,15.802L8.348,17.064A0.841,0.841 0 0,1 7.507,17.905L6.895,17.905A0.841,0.841 0 0,1 6.054,17.064L6.054,15.802A0.191,0.191 0 0,1 6.245,15.61Z M18.1,15.61L16.188,15.61A0.191,0.191 0 0,0 15.997,15.802L15.997,17.064A0.841,0.841 0 0,0 16.838,17.905L17.45,17.905A0.841,0.841 0 0,0 18.291,17.064L18.291,15.802A0.191,0.191 0 0,0 18.1,15.61Z" />
+    </group>
+</vector>
