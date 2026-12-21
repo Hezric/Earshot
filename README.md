@@ -1,37 +1,42 @@
-# Earshot
+<p align="center"><img src="docs/images/icon.svg" alt="Earshot" width="88"></p>
+<h1 align="center">Earshot</h1>
+<p align="center">A small sign of where the sound goes.</p>
+<p align="center">
+  <a href="https://github.com/Hezric/Earshot/releases/latest"><img src="https://img.shields.io/github/v/release/Hezric/Earshot?label=APK" alt="Latest APK"></a>
+  <a href="https://github.com/Hezric/Earshot/actions/workflows/ci.yml"><img src="https://github.com/Hezric/Earshot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT"></a>
+</p>
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-[简体中文](README_zh-Hans.md) · [![CI](https://github.com/Hezric/Earshot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hezric/Earshot/actions/workflows/ci.yml) [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+Earshot shows the kind of Bluetooth audio device connected to your phone. A glance at the status bar tells you whether your earbuds, headphones or car stereo are connected. Recognition and your choices stay on the phone. Earshot has no internet permission.
 
-*A small sign of where the sound goes.*
+<p align="center"><img src="docs/images/status.en.png" width="435" alt="Earshot recognizes connected earbuds and reports that setup is complete"></p>
 
-Earshot puts a Bluetooth audio icon in your Android status bar. It knows seven kinds of devices, from earbuds to car stereos. Tap a paired device to choose its icon or go back to automatic recognition. Your choices stay on your phone. Earshot has no internet permission.
+## Install
 
-## Build and install
+[Download the latest APK](https://github.com/Hezric/Earshot/releases/latest) for Android 12 or later. Check the APK against `SHA256SUMS` before installing. If Android reports a signing mismatch, keep your current installation and check the source.
 
-Download [Earshot 1.0.0](https://github.com/Hezric/Earshot/releases/tag/v1.0.0) and verify `Earshot-1.0.0.apk` against `SHA256SUMS.txt` before installing. Keep using the same signing key for updates. For a personal build, follow the steps below.
+### Ask an agent
 
-For Android 12 or later, designed for Samsung One UI. Build from a Git checkout with Python 3.11+, wget, JDK 17 (`JAVA_HOME`), Android SDK (`ANDROID_HOME`) and platform-tools. With the SDK command-line tools on your path, run:
+```text
+Download the latest Earshot APK and SHA256SUMS from https://github.com/Hezric/Earshot/releases/latest. Verify the hash and confirm my Android device. Install with adb install -r and check adb shell pm path com.hezric.headphonebadge. Stop on a signature mismatch. Never uninstall or ask for a signing key.
+```
+
+## Use
+
+Allow Nearby devices, notifications and background use. Connect a Bluetooth audio device. Tap a paired device to pick one of seven icons or return to automatic recognition.
+
+On supported One UI devices, start [Shizuku](https://shizuku.rikka.app/) in ADB mode and grant Earshot access for a direct status icon. Otherwise a silent notification carries the icon. See [compatibility and recovery](docs/features/badge.md).
+
+## Build from source
+
+Use a Git checkout, Python 3.11+, wget, JDK 17 (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) and platform-tools. Keep your own single-key keystore outside the checkout and retain it for updates.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.1"
+python -B -m unittest
 python build.py --fetch --keystore /path/to/your.keystore
 adb install -r dist/Earshot.apk
 ```
 
-Use your own single-key keystore outside the checkout. To create one, run `keytool -genkeypair -keystore /path/to/your.keystore -alias earshot -keyalg RSA -validity 10000`. Keep it for updates. Enter the password when prompted or supply `EARSHOT_STORE_PASS`. If the existing signature differs, stop and keep the installed app.
-
-Open Earshot, allow Nearby devices and notifications, and allow background use. For a direct status icon, start [Shizuku](https://shizuku.rikka.app/) in ADB mode and grant access. Otherwise, allow a silent notification. [Compatibility and behavior](docs/features/badge.md)
-
-## Use with an agent
-
-Copy this into your agent:
-
-```text
-Build https://github.com/Hezric/Earshot using the README. Confirm the target device and my local keystore. Run python build.py --fetch --keystore <path> and adb install -r dist/Earshot.apk. Stop on signature mismatch. Never uninstall or print secrets. Verify with adb shell pm path com.hezric.headphonebadge.
-```
-
-## Tests
-
-Run `python -B -m unittest` for the catalog and resources. Run `python build.py --fetch` for Java tests and an unsigned APK. After the first download, `python build.py` works offline. Unsigned APKs need signing before installation.
-
-[Contributing](CONTRIBUTING.md) · [MIT](LICENSE) · [Shizuku API license](assets/licenses/Shizuku-API.txt)
+Enter the password at the prompt. After the first download, `python build.py` runs the tests and builds an unsigned APK offline. See the [Shizuku API license](assets/licenses/Shizuku-API.txt) for bundled dependencies.

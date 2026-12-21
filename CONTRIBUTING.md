@@ -2,7 +2,7 @@
 
 Use GitHub Issues in `Hezric/Earshot`: specifications are parent issues and tickets are native sub-issues. Ticket labels are `ready-for-agent`, `in-progress`, `blocked`, and `done`; accepted tickets close with a PR/commit and verification. See [Public collaboration](AGENTS.md#public-collaboration) for the tracker and the repository's agent entry for the current-behavior authority.
 
-Write public contributions in English. Keep `README_zh-Hans.md` synchronized when changing `README.md`.
+Write public contributions in English. Keep `README.zh-CN.md` synchronized when changing `README.md`.
 
 1. Create a branch named `<type>/<short-desc>`, such as `fix/handle-empty-input`.
 2. Sign every commit with a GitHub-registered signing key. Use scoped Conventional Commits: `fix(parser): handle empty input`. Lowercase where meaning permits; use backticks for technical tokens. PR titles follow the same format. Supported types are feat, fix, perf, refactor, docs, style, test, build, ci, chore, and revert.
