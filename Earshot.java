@@ -98,8 +98,22 @@ public final class Earshot extends Application implements ServiceConnection {
         changed();
     }
 
+    Boolean enhancement() {
+        SharedPreferences prefs=getSharedPreferences("status",MODE_PRIVATE);
+        return prefs.contains("direct") ? prefs.getBoolean("direct",true) : null;
+    }
+
+    void enableDirect(boolean enabled) {
+        getSharedPreferences("status",MODE_PRIVATE).edit().putBoolean("direct",enabled).apply();
+        changed();
+    }
+
     boolean update(int icon,String description){
         if(shell==null || shell.state()!=ShellAccess.State.READY) return false;
+        if(icon!=0 && Boolean.FALSE.equals(enhancement())){
+            update(0,"");
+            return false;
+        }
         SharedPreferences state=getSharedPreferences("status",MODE_PRIVATE);
         if(icon==0 && !state.getBoolean("owned",false)) return false;
         IBar service;

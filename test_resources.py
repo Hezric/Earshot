@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
-SILL_COMMIT = "8207ad927cc7f25a3f2dd04d0cba269dcde4be89"
+SILL_COMMIT = "3ce051f5a4b6170af9462749f5b48f93d0f7847c"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
@@ -88,7 +88,8 @@ class ResourceTests(unittest.TestCase):
         self.assertIn("NativeComponents", app_java["Refresh.java"])
         self.assertIn("ShizukuAccess", app_java["Earshot.java"])
         self.assertIn("JsonCodec", app_java["Earshot.java"])
-        self.assertIn("getPackageInfo", app_java["Refresh.java"])
+        for component in ("AdaptiveScreen", "Expressive.items", "Expressive.access", "Expressive.backup"):
+            self.assertIn(component, app_java["Refresh.java"])
         self.assertIn("getAudioDevicesForAttributes", app_java["Badge.java"])
         self.assertIn("slotOwner", app_java["Bar.java"])
         self.assertNotIn("new Binder()", app_java["Earshot.java"])

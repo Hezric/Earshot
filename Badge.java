@@ -52,8 +52,20 @@ public final class Badge extends BroadcastReceiver {
         return null;
     }
 
-    /** Posts or clears the badge; returns {title, form id, address} of the routed device, or null. */
-    static String[] sync(Context context) {
+    static final class Output {
+        final String title, form, address, automatic;
+        final boolean direct, visible;
+        Output(String title,String form,String address,String automatic,boolean direct,boolean visible){
+            this.title=title;
+            this.form=form;
+            this.address=address;
+            this.automatic=automatic;
+            this.direct=direct;
+            this.visible=visible;
+        }
+    }
+
+    static Output sync(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         AudioManager audio = context.getSystemService(AudioManager.class);
         AudioDeviceInfo output = routedOutput(audio);
@@ -79,13 +91,15 @@ public final class Badge extends BroadcastReceiver {
                 }
             }
             String address=output.getAddress();
-            String form=Forms.resolve(context,address,model,cod);
+            String automatic=Forms.auto(context,model,cod);
+            String manual=Forms.manual(context,address);
+            String form=manual==null?automatic:manual;
             int i=Forms.index(form);
             String kind=context.getString(Forms.LABELS[i]);
             String title=name.isEmpty()?kind:name;
             if(((Earshot)context.getApplicationContext()).update(Forms.ICONS[i],kind)){
                 manager.cancel(1);
-                return new String[]{title, form, address};
+                return new Output(title,form,address,automatic,true,true);
             }
             NotificationChannel channel = new NotificationChannel("audio", context.getString(R.string.channel),
                     NotificationManager.IMPORTANCE_LOW);
@@ -105,7 +119,8 @@ public final class Badge extends BroadcastReceiver {
                             new Intent(context, Refresh.class), PendingIntent.FLAG_IMMUTABLE))
                     .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
                     .setVisibility(Notification.VISIBILITY_SECRET).build());
-            return new String[]{title, form, address};
+            return new Output(title,form,address,automatic,false,manager.areNotificationsEnabled()
+                    && manager.getNotificationChannel("audio").getImportance()!=NotificationManager.IMPORTANCE_NONE);
         }
         ((Earshot)context.getApplicationContext()).update(0,"");
         manager.cancel(1);

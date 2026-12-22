@@ -3,7 +3,8 @@ import android.Manifest.permission;
 import android.app.*;
 import android.bluetooth.*;
 import android.content.Intent;
-import android.content.pm.PackageInfo;
+import com.hezric.sill.AdaptiveScreen;
+import com.hezric.sill.Expressive;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
@@ -30,7 +31,8 @@ public final class Refresh extends Activity {
     static final int SHIZUKU_REQUEST=46;
     private final NativeComponents ui=new NativeComponents();
     private Earshot app;
-    private ViewGroup column;
+    private AdaptiveScreen screen;
+    private LinearLayout column;
 
     @SuppressWarnings("deprecation")
     @Override public void onCreate(Bundle state){
@@ -40,7 +42,8 @@ public final class Refresh extends Activity {
         getWindow().setDecorFitsSystemWindows(false);
         FrameLayout root=new FrameLayout(this);
         setContentView(root);
-        column=ui.shell(root);
+        screen=new AdaptiveScreen(root,getString(R.string.section_settings),getString(android.R.string.cancel));
+        column=screen.settings;
     }
 
     @Override public void onResume(){
@@ -94,99 +97,117 @@ public final class Refresh extends Activity {
     }
 
     void render(){
-        if(column==null) return;
-        ViewParent parent=column.getParent();
-        ScrollView shell=parent instanceof ScrollView?(ScrollView)parent:null;
-        int scrollY=shell!=null?shell.getScrollY():0;
+        screen.stage.removeAllViews();
+        screen.primary.removeAllViews();
         column.removeAllViews();
-        String[] now=Badge.sync(this);
+        Badge.Output now=Badge.sync(this);
         buildHero(now);
-        buildStatus();
+        buildIcons(now);
         buildDevices(now);
-        buildBackup();
-        buildFooter();
-        if(shell!=null && scrollY>0) shell.post(()->shell.scrollTo(0,scrollY));
+        buildStatus(now);
+        Expressive.backup(column,getString(R.string.backup_title),getString(R.string.import_action),
+                ()->launchTransfer(false),getString(R.string.export_action),()->
+                new AlertDialog.Builder(this).setMessage(R.string.backup_detail)
+                    .setPositiveButton(R.string.export_action,(d,w)->launchTransfer(true))
+                    .setNegativeButton(android.R.string.cancel,null).show());
     }
 
-    void buildHero(String[] now){
-        ImageView badge=new ImageView(this);
-        badge.setBackgroundResource(R.drawable.badge_hero);
-        badge.setImageResource(now==null?R.drawable.ic_app_audio:Forms.UI_ICONS[Forms.index(now[1])]);
-        badge.setImageTintList(ColorStateList.valueOf(color(now==null
-                ?com.hezric.sill.R.color.sill_on_tonal:com.hezric.sill.R.color.sill_on_primary)));
-        badge.setPadding(dp(24),dp(24),dp(24),dp(24));
-        badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        badge.setActivated(now!=null);
-        int side=dp(getResources().getConfiguration().screenWidthDp>=600?112:96);
-        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(side,side);
-        iconParams.gravity=Gravity.CENTER_HORIZONTAL;
-        column.addView(badge,iconParams);
-        TextView title=label(now!=null?now[0]:getString(R.string.app),20,
-                com.hezric.sill.R.color.sill_ink,true);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_PX,
-                getResources().getDimension(com.hezric.sill.R.dimen.sill_title));
-        title.setGravity(Gravity.CENTER_HORIZONTAL);
-        addPlain(column,title,dp(20));
-        String status=now==null?getString(R.string.offline)
-                :getString(R.string.hero_status,getString(Forms.LABELS[Forms.index(now[1])]));
-        TextView tag=ui.status(column,status,now!=null);
-        LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)tag.getLayoutParams();
-        params.gravity=Gravity.CENTER_HORIZONTAL;
-        params.topMargin=dp(12);
+    void buildHero(Badge.Output now){
+        LinearLayout stage=screen.stage;
+        stage.setPadding(dp(20),0,dp(20),0);
+        LinearLayout header=new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        stage.addView(header,-1,-2);
+        Expressive.title(header,getString(R.string.app)).setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        Button more=ui.link(header,getString(R.string.section_settings));
+        more.setOnClickListener(v->screen.openSettings());
+        more.setVisibility(screen.isSplit()?View.GONE:View.VISIBLE);
+        header.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->
+                more.setVisibility(screen.isSplit()?View.GONE:View.VISIBLE));
+        LinearLayout hero=new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER);
+        stage.addView(hero,new LinearLayout.LayoutParams(-1,-2,1));
+        FrameLayout art=Expressive.petals(hero);
+        int size=dp(252);
+        art.setLayoutParams(new LinearLayout.LayoutParams(size,size));
+        ImageView image=new ImageView(this);
         if(now==null){
-            TextView hint=label(getString(R.string.hint),14,com.hezric.sill.R.color.sill_ink_variant,false);
-            hint.setGravity(Gravity.CENTER_HORIZONTAL);
-            addPlain(column,hint,dp(12));
+            art.setAlpha(.48f);
+            image.setImageResource(R.drawable.pulse);
+        }else{
+            int[] images={R.drawable.art_buds,R.drawable.art_cans,R.drawable.art_buds,
+                    R.drawable.art_band,R.drawable.art_speaker,R.drawable.ic_app_car,R.drawable.ic_app_audio};
+            image.setImageResource(images[Forms.index(now.form)]);
+            image.setContentDescription(getString(Forms.LABELS[Forms.index(now.form)]));
+        }
+        art.addView(image,-1,-1);
+        if(now!=null) Expressive.badge(hero,getString(R.string.connected),true);
+        TextView title=Expressive.title(hero,now==null?getString(R.string.offline):now.title);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0,dp(16),0,dp(8));
+        TextView hint=label(getString(now==null?R.string.hint:now.direct?R.string.right:
+                now.visible?R.string.left:R.string.notify_title),
+                14,com.hezric.sill.R.color.sill_ink_variant,false);
+        hint.setGravity(Gravity.CENTER);
+        addPlain(hero,hint,0);
+    }
+
+    void buildIcons(Badge.Output now){
+        LinearLayout heading=new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        screen.primary.addView(heading,-1,-2);
+        heading.addView(label(getString(R.string.icons),16,com.hezric.sill.R.color.sill_ink,true),
+                new LinearLayout.LayoutParams(0,-2,1));
+        boolean editable=now!=null && Forms.validAddress(now.address);
+        if(editable && Forms.manual(this,now.address)==null)
+            Expressive.badge(heading,getString(R.string.standard),false);
+        LinearLayout tiles=new LinearLayout(this);
+        screen.primary.addView(tiles,-1,-2);
+        int[] labels={R.string.buds,R.string.cans,R.string.speaker,R.string.band};
+        int index=0;
+        for(int i:new int[]{0,1,4,3}){
+            boolean selected=now!=null && Forms.IDS[i].equals(now.form);
+            Button button=ui.link(tiles,getString(labels[index++]));
+            LinearLayout.LayoutParams cell=new LinearLayout.LayoutParams(0,-2,1);
+            if(index>1) cell.setMarginStart(dp(6));
+            button.setLayoutParams(cell);
+            button.setGravity(Gravity.CENTER);
+            button.setTextSize(13);
+            button.setSelected(selected);
+            button.setEnabled(editable);
+            button.setAlpha(editable?1f:.45f);
+            button.setPadding(0,dp(14),0,dp(12));
+            button.setBackgroundResource(selected?com.hezric.sill.R.drawable.sill_primary:com.hezric.sill.R.drawable.sill_card);
+            int tint=color(selected?com.hezric.sill.R.color.sill_on_primary:com.hezric.sill.R.color.sill_ink);
+            button.setTextColor(tint);
+            Drawable icon=getDrawable(Forms.UI_ICONS[i]).mutate();
+            icon.setTint(tint);
+            icon.setBounds(0,0,dp(30),dp(30));
+            button.setCompoundDrawables(null,icon,null,null);
+            button.setCompoundDrawablePadding(dp(8));
+            if(editable) button.setOnClickListener(v->save(now.address,now.automatic,Forms.IDS[i]));
         }
     }
 
-    void buildStatus(){
+    void save(String address,String automatic,String choice){
+        boolean saved=Forms.choose(this,address,automatic.equals(choice)?null:choice);
+        Toast.makeText(this,saved?R.string.saved:R.string.choice_failed,Toast.LENGTH_SHORT).show();
+        render();
+    }
+
+    void buildStatus(Badge.Output now){
         boolean bt=granted(permission.BLUETOOTH_CONNECT);
         NotificationManager manager=getSystemService(NotificationManager.class);
         NotificationChannel channel=manager.getNotificationChannel("audio");
         boolean notify=manager.areNotificationsEnabled()
                 &&(channel==null||channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
         boolean background=!getSystemService(ActivityManager.class).isBackgroundRestricted();
-        boolean shizukuReady=app.shellState()==ShellAccess.State.READY;
-        boolean ready=bt&&background&&(notify||shizukuReady);
-        String section=getString(R.string.section_status);
-        if(ready){
-            ui.heading(column,section);
-        }else{
-            LinearLayout header=new LinearLayout(this);
-            header.setGravity(Gravity.CENTER_VERTICAL);
-            TextView heading=ui.heading(header,section);
-            LinearLayout.LayoutParams params=(LinearLayout.LayoutParams)heading.getLayoutParams();
-            header.setPadding(0,params.topMargin,0,params.bottomMargin);
-            params.topMargin=params.bottomMargin=0;
-            params.width=LinearLayout.LayoutParams.WRAP_CONTENT;
-            params.setMarginEnd(space()/2);
-            TextView tag=ui.status(header,getString(R.string.setup_needed),false);
-            LinearLayout.LayoutParams tagParams=(LinearLayout.LayoutParams)tag.getLayoutParams();
-            tagParams.topMargin=0;
-            tagParams.gravity=Gravity.CENTER_VERTICAL;
-            addPlain(column,header,0);
-        }
+        boolean shizukuReady=now!=null?now.direct:app.shellState()==ShellAccess.State.READY && !Boolean.FALSE.equals(app.enhancement());
+        buildShizuku();
+        if(bt&&background&&(notify||shizukuReady)) return;
         ViewGroup card=ui.card(column);
-        if(ready){
-            LinearLayout row=new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            ImageView check=new ImageView(this);
-            check.setImageResource(R.drawable.ic_check);
-            check.setImageTintList(ColorStateList.valueOf(color(com.hezric.sill.R.color.sill_primary)));
-            check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            row.addView(check,dp(40),dp(40));
-            LinearLayout text=new LinearLayout(this);
-            text.setOrientation(LinearLayout.VERTICAL);
-            text.setPaddingRelative(space(),0,0,0);
-            text.addView(label(getString(R.string.ready_title),16,com.hezric.sill.R.color.sill_ink,true));
-            text.addView(label(getString(R.string.ready_detail),13,com.hezric.sill.R.color.sill_ink_variant,false));
-            row.addView(text);
-            addPlain(card,row,0);
-        }else{
-            addPlain(card,label(getString(R.string.setup_detail),14,com.hezric.sill.R.color.sill_ink_variant,false),0);
-        }
-        boolean first=!ready;
+        boolean first=true;
         if(!bt){
             addIssue(card,R.string.bt_title,R.string.bt_detail,R.string.bt_action,first,
                     v->requestPermissions(new String[]{permission.BLUETOOTH_CONNECT},1));
@@ -202,7 +223,6 @@ public final class Refresh extends Activity {
             addIssue(card,R.string.battery_title,R.string.battery_detail,R.string.battery_action,first,
                     v->openAppDetails());
         }
-        buildShizuku();
     }
 
     void addIssue(ViewGroup card,int title,int detail,int action,boolean primary,
@@ -214,37 +234,22 @@ public final class Refresh extends Activity {
     }
 
     void buildShizuku(){
-        // Optional direct icon; notifications stay usable without Shizuku.
         ShellAccess.State state=app.shellState();
-        ViewGroup card=ui.card(column);
-        if(state==ShellAccess.State.READY){
-            ui.status(card,getString(R.string.shizuku_ready),true);
-            addPlain(card,label(getString(R.string.shizuku_detail),14,
-                    com.hezric.sill.R.color.sill_ink_variant,false),space()/2);
-        }else if(state==ShellAccess.State.UNSUPPORTED){
-            ui.status(card,getString(R.string.shizuku_unavailable),false);
-            addPlain(card,label(getString(R.string.shizuku_optional),14,
-                    com.hezric.sill.R.color.sill_ink_variant,false),space()/2);
-        }else if(state==ShellAccess.State.DENIED){
-            addPlain(card,label(getString(R.string.shizuku_title),16,
-                    com.hezric.sill.R.color.sill_ink,true),0);
-            addPlain(card,label(getString(R.string.shizuku_optional),14,
-                    com.hezric.sill.R.color.sill_ink_variant,false),space()/4);
-            Button action=ui.action(card,getString(R.string.shizuku_action),false);
-            action.setOnClickListener(v->app.requestShizukuPermission(SHIZUKU_REQUEST));
-        }else{
-            addPlain(card,label(getString(R.string.shizuku_start),16,
-                    com.hezric.sill.R.color.sill_ink,true),0);
-            addPlain(card,label(getString(R.string.shizuku_optional),14,
-                    com.hezric.sill.R.color.sill_ink_variant,false),space()/4);
-            Button action=ui.action(card,getString(R.string.shizuku_open),false);
-            action.setOnClickListener(v->openShizuku());
+        boolean ask=state==ShellAccess.State.DENIED;
+        if(state==ShellAccess.State.UNSUPPORTED){
+            ui.status(column,getString(R.string.shizuku_unavailable),false);
+            return;
         }
+        Expressive.access(column,getString(R.string.shizuku_title),
+                getString(ask?R.string.shizuku_action:R.string.shizuku_open),
+                state==ShellAccess.State.READY,app.enhancement(),
+                ()->{if(ask) app.requestShizukuPermission(SHIZUKU_REQUEST); else openShizuku();},
+                app::enableDirect);
     }
 
-    void buildDevices(String[] now){
-        ui.heading(column,getString(R.string.section_devices));
-        ViewGroup card=ui.card(column);
+    void buildDevices(Badge.Output now){
+        column.addView(label(getString(R.string.section_devices),16,com.hezric.sill.R.color.sill_ink,true));
+        ViewGroup card=column;
         boolean bt=granted(permission.BLUETOOTH_CONNECT);
         BluetoothAdapter adapter=getSystemService(BluetoothManager.class).getAdapter();
         List<BluetoothDevice> devices=new ArrayList<>();
@@ -264,14 +269,15 @@ public final class Refresh extends Activity {
                     com.hezric.sill.R.color.sill_ink_variant,false),0);
             return;
         }
+        List<View> rows=new ArrayList<>();
         for(BluetoothDevice device:devices){
             View row=deviceRow(device,now);
-            if(row!=null) card.addView(row,new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+            if(row!=null) rows.add(row);
         }
+        Expressive.items(card,rows.toArray(new View[0]),getString(R.string.all,rows.size()),getString(R.string.less));
     }
 
-    View deviceRow(BluetoothDevice device,String[] now){
+    View deviceRow(BluetoothDevice device,Badge.Output now){
         BluetoothClass cls;
         String alias,original,address;
         try{
@@ -288,7 +294,7 @@ public final class Refresh extends Activity {
         String manual=Forms.manual(this,address);
         String auto=Forms.auto(this,name+" "+(original==null?"":original),cod);
         int i=Forms.index(manual!=null?manual:auto);
-        boolean connected=now!=null&&address.equals(now[2]);
+        boolean connected=now!=null&&address.equals(now.address);
         String detail=getString(manual!=null?R.string.form_manual:R.string.form_auto,getString(Forms.LABELS[i]));
         String detailText=connected?getString(R.string.device_connected,detail):detail;
 
@@ -343,7 +349,7 @@ public final class Refresh extends Activity {
     void pick(String name,String address,String auto,String manual){
         int n=Forms.IDS.length;
         String[] labels=new String[n+1];
-        labels[0]=getString(R.string.form_auto,getString(Forms.LABELS[Forms.index(auto)]));
+        labels[0]=getString(R.string.standard)+" · "+getString(Forms.LABELS[Forms.index(auto)]);
         for(int i=0;i<n;i++) labels[i+1]=getString(Forms.LABELS[i]);
         ArrayAdapter<String> rows=new ArrayAdapter<String>(this,
                 android.R.layout.simple_list_item_single_choice,labels){
@@ -362,27 +368,11 @@ public final class Refresh extends Activity {
         new AlertDialog.Builder(this).setTitle(name)
                 .setSingleChoiceItems(rows,manual==null?0:Forms.index(manual)+1,(dialog,which)->{
                     String chosen=which==0?null:Forms.IDS[which-1];
-                    if(!Forms.choose(this,address,chosen))
-                        Toast.makeText(this,R.string.choice_failed,Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
-                    render();
+                    save(address,auto,chosen);
                 })
                 .setNegativeButton(android.R.string.cancel,null)
                 .show();
-    }
-
-    void buildBackup(){
-        ui.heading(column,getString(R.string.section_settings));
-        ViewGroup card=ui.card(column);
-        addPlain(card,label(getString(R.string.backup_title),16,
-                com.hezric.sill.R.color.sill_ink,true),0);
-        addPlain(card,label(getString(R.string.backup_detail),14,
-                com.hezric.sill.R.color.sill_ink_variant,false),space()/4);
-        Button export=ui.action(card,getString(R.string.export_action),true);
-        export.setOnClickListener(v->launchTransfer(true));
-        Button importButton=ui.action(card,getString(R.string.import_action),false);
-        importButton.setOnClickListener(v->launchTransfer(false));
-        ui.actions(card,importButton,export);
     }
 
     void launchTransfer(boolean export){
@@ -428,34 +418,6 @@ public final class Refresh extends Activity {
                 if(!export) render();
             });
         });
-    }
-
-    void buildFooter(){
-        int space=space();
-        TextView footer=label(getString(R.string.footer),12,
-                com.hezric.sill.R.color.sill_ink_variant,false);
-        LinearLayout.LayoutParams footerParams=new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
-        footerParams.topMargin=space*2;
-        column.addView(footer,footerParams);
-        String version=appVersion();
-        if(!version.isEmpty()){
-            TextView versionView=label(getString(R.string.version,version),12,
-                    com.hezric.sill.R.color.sill_ink_variant,false);
-            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT);
-            params.topMargin=space/4;
-            column.addView(versionView,params);
-        }
-    }
-
-    String appVersion(){
-        try{
-            PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
-            return info.versionName==null?"":info.versionName;
-        }catch(PackageManager.NameNotFoundException e){
-            return "";
-        }
     }
 
     void openShizuku(){
