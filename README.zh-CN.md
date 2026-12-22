@@ -46,3 +46,9 @@ adb install -r dist/Earshot.apk
 ```
 
 按提示输入密码。首次下载依赖后，运行 `python build.py` 即可离线测试并生成未签名 APK。随包依赖许可见 [Shizuku API](assets/licenses/Shizuku-API.txt) 与 [Sill](assets/licenses/Sill.txt)。
+
+## 发布签名
+
+[发布工作流](.github/workflows/release.yml) 核对带签名的附注标签 `vX.Y.Z`、主分支历史和清单版本，再签署 `Earshot-X.Y.Z.apk` 并生成 `SHA256SUMS`。两个文件均附有构建溯源证明，可逐个用 `gh attestation verify FILE --repo Hezric/Earshot` 核验。手动发布前，下载工作流产物，核对摘要，确认 APK 签名证书与上次可信版本一致。
+
+在仓库的 Actions Secrets 中设置四项。将 PKCS12 原始字节按标准 Base64 编成单行，填入 `RELEASE_KEYSTORE_BASE64`。库口令填入 `RELEASE_KEYSTORE_PASSWORD`，私钥别名填入 `RELEASE_KEY_ALIAS`，私钥口令填入 `RELEASE_KEY_PASSWORD`。即使口令相同也要分别填写。

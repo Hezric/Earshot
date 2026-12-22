@@ -3,23 +3,24 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing signed tag to retry after repairing the workflow
-        required: true
 permissions:
   contents: read
 jobs:
   release:
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      RELEASE_TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           submodules: recursive
-          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          ref: refs/tags/${{ github.ref_name }}
       - name: Validate release source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -27,9 +28,10 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           # Checkout can dereference an annotated tag during push-event SHA validation.
           git fetch --force origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
-          test "$(git cat-file -t "$RELEASE_TAG")" = tag
-          gh api "repos/$GITHUB_REPOSITORY/git/tags/$(git rev-parse "$RELEASE_TAG")" --jq '.verification.verified' | grep -qx true
-          test "$(git rev-parse "$RELEASE_TAG^{}")" = "$(git rev-parse HEAD)"
+          test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag
+          gh api "repos/$GITHUB_REPOSITORY/git/tags/$(git rev-parse "refs/tags/$RELEASE_TAG")" --jq '.verification.verified' | grep -qx true
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{}")" = "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
           git merge-base --is-ancestor HEAD origin/main
           python3 - <<'PY'
           import os
@@ -38,7 +40,7 @@ jobs:
           if manifest.get("{http://schemas.android.com/apk/res/android}versionName") != os.environ["RELEASE_TAG"][1:]:
               raise SystemExit("Tag and Android version differ")
           PY
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '17'
@@ -46,3 +48,46 @@ jobs:
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1"'
       - name: Test and build unsigned APK
         run: python3 build.py --fetch
+      - name: Sign the aligned APK
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -eu
+          : "${RELEASE_KEYSTORE_BASE64:?}" "${RELEASE_KEYSTORE_PASSWORD:?}" "${RELEASE_KEY_ALIAS:?}" "${RELEASE_KEY_PASSWORD:?}"
+          umask 077
+          key="$RUNNER_TEMP/release.p12"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$key"
+          unset RELEASE_KEYSTORE_BASE64
+          mkdir release
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" sign \
+            --ks "$key" --ks-type PKCS12 --ks-key-alias "$RELEASE_KEY_ALIAS" \
+            --ks-pass env:RELEASE_KEYSTORE_PASSWORD --key-pass env:RELEASE_KEY_PASSWORD \
+            --v1-signing-enabled false --v4-signing-enabled false \
+            --out "release/Earshot-${RELEASE_TAG#v}.apk" dist/Earshot-unsigned.apk
+      - name: Remove signing material
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/release.p12"
+      - name: Verify signature and checksum
+        working-directory: release
+        run: |
+          apk="Earshot-${RELEASE_TAG#v}.apk"
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$apk"
+          sha256sum "$apk" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Attest the signed APK and checksums
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/*.apk
+            release/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Earshot-${{ github.ref_name }}
+          path: |
+            release/*.apk
+            release/SHA256SUMS
+          if-no-files-found: error
