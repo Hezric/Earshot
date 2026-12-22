@@ -21,7 +21,7 @@ adb push settings.json /sdcard/Android/data/com.hezric.headphonebadge/files/impo
 adb shell am broadcast -n com.hezric.headphonebadge/.ConfigBroadcast -a com.hezric.headphonebadge.config.IMPORT
 ```
 
-On some One UI builds, export succeeds but the file is owner-only and `adb pull` reports permission denied. Use the document picker to export in that case. Do not import a stale local copy.
+On POSIX storage the export uses mode `0640` so the storage group can read the file. Check that `adb pull` succeeds before using the local copy.
 
 ## Verification
 

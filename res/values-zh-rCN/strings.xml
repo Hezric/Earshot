@@ -36,8 +36,8 @@
  <string name="section_settings">设置</string>
  <string name="backup_title">备份与恢复</string>
  <string name="backup_detail">备份包含蓝牙设备地址和手动选择的图标，请妥善保管。</string>
- <string name="export_action">导出设置</string>
- <string name="import_action">导入设置</string>
+ <string name="export_action">导出</string>
+ <string name="import_action">导入</string>
  <string name="export_done">设置已导出</string>
  <string name="export_failed">无法导出设置</string>
  <string name="import_done">已导入 %1$d 个设备选择</string>

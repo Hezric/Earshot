@@ -37,15 +37,8 @@ def check_submodule():
     head = git("rev-parse", "HEAD", cwd=SILL).strip()
     if git("status", "--porcelain", "--untracked-files=all", cwd=SILL).strip():
         raise SystemExit("vendor/sill has local modifications")
-    recorded = None
-    for args in (("ls-tree", "HEAD", "vendor/sill"), ("ls-files", "--stage", "vendor/sill")):
-        result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
-        if result.returncode == 0 and result.stdout.strip():
-            parts = result.stdout.split()
-            if len(parts) >= 3 and parts[0] == "160000":
-                recorded = parts[2] if args[0] == "ls-tree" else parts[1]
-            break
-    if recorded != head:
+    recorded = git("ls-files", "--stage", "--", "vendor/sill").split()
+    if recorded != ["160000", head, "0", "vendor/sill"]:
         raise SystemExit("vendor/sill gitlink does not match the checked-out commit")
 
 

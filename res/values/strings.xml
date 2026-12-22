@@ -36,8 +36,8 @@
  <string name="section_settings">Settings</string>
  <string name="backup_title">Backup and restore</string>
  <string name="backup_detail">Backups include Bluetooth addresses and the icons you chose. Keep the file private.</string>
- <string name="export_action">Export settings</string>
- <string name="import_action">Import settings</string>
+ <string name="export_action">Export</string>
+ <string name="import_action">Import</string>
  <string name="export_done">Settings exported</string>
  <string name="export_failed">Could not export settings</string>
  <string name="import_done">Imported %1$d device choices</string>
