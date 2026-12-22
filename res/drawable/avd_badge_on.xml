@@ -15,8 +15,8 @@
                 <objectAnimator
                     android:duration="250"
                     android:propertyName="fillColor"
-                    android:valueFrom="@color/surface_container_highest"
-                    android:valueTo="@color/primary_container"
+                    android:valueFrom="@color/sill_tonal"
+                    android:valueTo="@color/sill_primary"
                     android:valueType="colorType" />
             </set>
         </aapt:attr>

@@ -1,69 +1,156 @@
 package com.hezric.headphonebadge;
 import android.app.Application;
+import android.app.NotificationManager;
 import android.content.*;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.*;
-import rikka.shizuku.*;
+import com.hezric.sill.JsonCodec;
+import com.hezric.sill.SafTransfer;
+import com.hezric.sill.ShellAccess;
+import com.hezric.sill.ShizukuAccess;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public final class Earshot extends Application implements ServiceConnection {
+    static final int SERVICE_VERSION=6;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final Object barLock=new Object();
     private IBar bar;
     private boolean binding;
-    private final Handler main=new Handler(Looper.getMainLooper());
+    private ShizukuAccess shell;
+    private EarshotSettings settings;
+    private SafTransfer transfer;
+    private ExecutorService worker;
     Runnable refresh;
-    private final Runnable retry=()->binding=false;
+    private final Runnable retry=()->{synchronized(barLock){binding=false;}};
+    private final AudioDeviceCallback routeChanges=new AudioDeviceCallback(){
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices){changed();}
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices){changed();}
+    };
 
-    public void onCreate(){
+    @Override public void onCreate(){
         super.onCreate();
-        Shizuku.addBinderReceivedListenerSticky(()->main.post(this::changed));
-        Shizuku.addRequestPermissionResultListener((code,result)->main.post(this::changed));
-        Shizuku.addBinderDeadListener(()->main.post(()->onServiceDisconnected(null)));
+        settings=new EarshotSettings(this);
+        transfer=new SafTransfer(new JsonCodec(),settings);
+        worker=Executors.newSingleThreadExecutor(runnable->{
+            Thread thread=new Thread(runnable,"earshot-settings");
+            thread.setDaemon(true);
+            return thread;
+        });
+        shell=new ShizukuAccess(this,()->main.post(this::changed));
+        AudioManager audio=getSystemService(AudioManager.class);
+        if(audio!=null) audio.registerAudioDeviceCallback(routeChanges,main);
     }
-    void changed(){if(refresh!=null)refresh.run();else Badge.sync(this);}
-    boolean online(){return Shizuku.pingBinder();}
-    boolean allowed(){
-        try{return online()&&Shizuku.checkSelfPermission()==0&&Shizuku.getUid()==2000;}
-        catch(RuntimeException e){return false;}
+
+    static EarshotSettings settings(Context context){
+        Context app=context.getApplicationContext();
+        if(app instanceof Earshot) return ((Earshot)app).settings;
+        return new EarshotSettings(app!=null?app:context);
     }
-    public void onServiceConnected(ComponentName name,IBinder binder){
-        main.removeCallbacks(retry);binding=false;bar=IBar.Stub.asInterface(binder);changed();
+
+    static SafTransfer transfer(Context context){
+        Context app=context.getApplicationContext();
+        if(app instanceof Earshot) return ((Earshot)app).transfer;
+        return new SafTransfer(new JsonCodec(),new EarshotSettings(app!=null?app:context));
     }
-    public void onServiceDisconnected(ComponentName name){
-        binding=false;bar=null;changed();
+
+    static ExecutorService worker(Context context){
+        Context app=context.getApplicationContext();
+        if(app instanceof Earshot) return ((Earshot)app).worker;
+        return Executors.newSingleThreadExecutor();
     }
+
+    static void notifyChanged(Context context){
+        Context app=context.getApplicationContext();
+        if(app instanceof Earshot) ((Earshot)app).changed();
+    }
+
+    void changed(){
+        if(Looper.myLooper()!=Looper.getMainLooper()){main.post(this::changed);return;}
+        if(refresh!=null) refresh.run();
+        else Badge.sync(this);
+    }
+
+    ShellAccess.State shellState(){
+        return shell==null?ShellAccess.State.OFFLINE:shell.state();
+    }
+
+    void requestShizukuPermission(int requestCode){
+        if(shell!=null) shell.request(requestCode);
+    }
+
+    @Override public void onServiceConnected(ComponentName name,IBinder binder){
+        main.removeCallbacks(retry);
+        synchronized(barLock){
+            bar=IBar.Stub.asInterface(binder);
+            binding=false;
+        }
+        changed();
+    }
+
+    @Override public void onServiceDisconnected(ComponentName name){
+        synchronized(barLock){
+            bar=null;
+            binding=false;
+        }
+        changed();
+    }
+
     boolean update(int icon,String description){
-        if(!allowed())return false;
+        if(shell==null || shell.state()!=ShellAccess.State.READY) return false;
         SharedPreferences state=getSharedPreferences("status",MODE_PRIVATE);
-        if(icon==0&&!state.getBoolean("owned",false))return false;
-        try{
-            if(bar==null){
+        if(icon==0 && !state.getBoolean("owned",false)) return false;
+        IBar service;
+        synchronized(barLock){
+            service=bar;
+            if(service==null){
                 if(!binding){
                     binding=true;
                     main.postDelayed(retry,5000);
-                    Shizuku.bindUserService(new Shizuku.UserServiceArgs(new ComponentName(this,Bar.class))
-                        .daemon(false).version(5).processNameSuffix("earshot"),this);
+                    try{
+                        shell.bind(Bar.class,SERVICE_VERSION,this);
+                    }catch(RuntimeException|LinkageError e){
+                        main.removeCallbacks(retry);
+                        binding=false;
+                        return false;
+                    }
                 }
                 return false;
             }
-            IBinder target=SystemServiceHelper.getSystemService("statusbar");
-            if(target==null)return false;
-            ShizukuBinderWrapper wrapper=new ShizukuBinderWrapper(target);
-            Binder relay=new Binder(){
-                @Override protected boolean onTransact(int code,Parcel data,Parcel reply,int flags)throws RemoteException{
-                    return Binder.getCallingUid()==2000 && wrapper.transact(code,data,reply,flags);
+        }
+        try{
+            if(icon==0){
+                String slot=state.getString("slot",null);
+                if(slot==null || slot.isEmpty()){
+                    state.edit().putBoolean("owned",false).putString("slot",null).apply();
+                    return true;
                 }
-            };
-            String first=Bar.slot(getPackageManager());
-            String slot=state.getString("slot",first);
-            if(!slot.equals(first) && !(first.equals("felica_lock") && slot.equals("mode")))return false;
-            if(!slot.equals("mode") && !bar.update(relay,slot,icon,description)){
-                if(icon==0 || !slot.equals("felica_lock") || state.getBoolean("owned",false))return false;
-                slot="mode";
+                if(!service.update(slot,0,"")) return false;
+                state.edit().putBoolean("owned",false).putString("slot",null).apply();
+                return true;
             }
-            if(slot.equals("mode")){
-                if(icon!=0 && getSystemService(android.app.NotificationManager.class).getCurrentInterruptionFilter()!=1)return false;
-                if(!bar.update(relay,slot,icon,description))return false;
+            String saved=state.getString("slot",null);
+            NotificationManager manager=getSystemService(NotificationManager.class);
+            java.util.List<String> candidates=Bar.candidates(getPackageManager());
+            if(state.getBoolean("owned",false) && candidates.remove(saved)) candidates.add(0,saved);
+            for(String slot:candidates){
+                if("mode".equals(slot) && manager!=null
+                        && manager.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL)
+                    continue;
+                if(service.update(slot,icon,description)){
+                    state.edit().putBoolean("owned",true).putString("slot",slot).apply();
+                    return true;
+                }
             }
-            state.edit().putBoolean("owned",icon!=0).putString("slot",icon==0?null:slot).apply();
-            return true;
-        }catch(RemoteException|RuntimeException e){binding=false;bar=null;return false;}
+            return false;
+        }catch(RemoteException|RuntimeException e){
+            synchronized(barLock){
+                bar=null;
+                binding=false;
+            }
+            return false;
+        }
     }
 }

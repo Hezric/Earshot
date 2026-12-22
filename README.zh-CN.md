@@ -16,10 +16,12 @@
 
 在 Android 12 或更新版本上[下载最新 APK](https://github.com/Hezric/Earshot/releases/latest)，对照 `SHA256SUMS` 核验后安装。若系统提示签名不一致，请保留已安装的版本并核对来源。
 
-### 交给助手安装
+### 交给智能体
+
+如果智能体能连接你的手机，可以把下面这段话发给它。
 
 ```text
-从 https://github.com/Hezric/Earshot/releases/latest 下载最新耳畔 APK 和 SHA256SUMS。核验摘要并确认目标手机，用 adb install -r 安装，再用 adb shell pm path com.hezric.headphonebadge 验证。签名不匹配时停止，保留原应用，不索取签名密钥。
+从 https://github.com/Hezric/Earshot/releases/latest 下载最新耳畔 APK 和 SHA256SUMS。核对文件的 SHA-256 并确认目标手机，用 adb install -r 安装，再用 adb shell pm path com.hezric.headphonebadge 验证。签名不匹配时停止，保留原应用，不索取签名密钥。
 ```
 
 ## 使用
@@ -28,9 +30,13 @@
 
 支持的 One UI 设备可在 ADB 模式下启动 [Shizuku](https://shizuku.rikka.app/) 并授权耳畔，直接显示状态图标。其他情况下，图标通过静默通知显示。详见[兼容性与恢复](docs/features/badge.md)。
 
+### 备份
+
+在“设置”里可以备份或恢复手动选择的图标。备份文件里有蓝牙设备地址，请妥善保管。导入后，原有的手动选择会全部替换。使用 ADB 时，请先看[操作说明和限制](docs/features/badge.md#managed-backups)。
+
 ## 从源码构建
 
-准备 Git 工作副本、Python 3.11+、wget、JDK 17（`JAVA_HOME`）、Android SDK（`ANDROID_HOME`）及平台工具。请在仓库外保存自己的单密钥签名库，升级时沿用。
+准备已初始化 `vendor/sill` 的 Git 工作副本（`git submodule update --init --recursive`）、Python 3.11+、wget、JDK 17（`JAVA_HOME`）、Android SDK（`ANDROID_HOME`）及平台工具。请在仓库外保存自己的单密钥签名库，升级时沿用。
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.1"
@@ -39,4 +45,4 @@ python build.py --fetch --keystore /path/to/your.keystore
 adb install -r dist/Earshot.apk
 ```
 
-按提示输入密码。首次下载依赖后，运行 `python build.py` 即可离线测试并生成未签名 APK。随包依赖见 [Shizuku API 许可](assets/licenses/Shizuku-API.txt)。
+按提示输入密码。首次下载依赖后，运行 `python build.py` 即可离线测试并生成未签名 APK。随包依赖许可见 [Shizuku API](assets/licenses/Shizuku-API.txt) 与 [Sill](assets/licenses/Sill.txt)。

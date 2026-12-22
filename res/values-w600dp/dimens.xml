@@ -1,7 +1,0 @@
-<resources>
-    <dimen name="page_margin_h">96dp</dimen>
-    <dimen name="hero_top">96dp</dimen>
-    <dimen name="hero_badge">112dp</dimen>
-    <dimen name="hero_padding">20dp</dimen>
-    <dimen name="hero_title">32sp</dimen>
-</resources>

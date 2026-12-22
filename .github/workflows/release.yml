@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          submodules: recursive
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
       - name: Validate release source
         env:

@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
+SILL_COMMIT = "8207ad927cc7f25a3f2dd04d0cba269dcde4be89"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
@@ -43,26 +44,77 @@ class ResourceTests(unittest.TestCase):
     def test_manifest(self):
         manifest = ElementTree.parse(ROOT / "AndroidManifest.xml").getroot()
         self.assertEqual(manifest.get("package"), "com.hezric.headphonebadge")
-        self.assertGreater(int(manifest.get(ANDROID_NS + "versionCode")), 0)
-        self.assertRegex(manifest.get(ANDROID_NS + "versionName"), r"^\d+\.\d+(?:\.\d+)?$")
+        self.assertEqual(manifest.get(ANDROID_NS + "versionCode"), "9")
+        self.assertEqual(manifest.get(ANDROID_NS + "versionName"), "0.2.0")
         self.assertNotIn("android.permission.INTERNET", [
             node.get(ANDROID_NS + "name") for node in manifest.findall("uses-permission")
         ])
+        self.assertNotIn("android.permission.DUMP", [
+            node.get(ANDROID_NS + "name") for node in manifest.findall("uses-permission")
+        ])
+        receivers = {r.get(ANDROID_NS + "name"): r for r in manifest.findall("application/receiver")}
+        control = receivers.get(".ConfigBroadcast")
+        self.assertIsNotNone(control)
+        self.assertEqual(control.get(ANDROID_NS + "exported"), "true")
+        self.assertEqual(control.get(ANDROID_NS + "permission"), "android.permission.DUMP")
+        events = {a.get(ANDROID_NS + "name") for a in control.findall("intent-filter/action")}
+        self.assertEqual(events, {
+            "com.hezric.headphonebadge.config.EXPORT",
+            "com.hezric.headphonebadge.config.IMPORT",
+        })
+        self.assertFalse(manifest.findall("application/service"))
 
-    def test_ready_icon(self):
-        panel = ElementTree.parse(ROOT / "res/layout/part_panels.xml")
-        icon = panel.find(f".//ImageView[@{ANDROID_NS}src='@drawable/ic_check']")
-        self.assertEqual(icon.get(ANDROID_NS + "scaleType"), "center")
-        styles = ElementTree.parse(ROOT / "res/values/themes.xml")
-        for attr, value in (("layout_width", "40dp"), ("layout_height", "40dp"), ("layout_marginEnd", "16dp")):
-            self.assertEqual(icon.get(ANDROID_NS + attr), value)
-            self.assertEqual(styles.findtext(f".//style[@name='Earshot.Tile']/item[@name='android:{attr}']"), value)
+    def test_shared_ui_resources_removed(self):
+        for relative in (
+            "res/layout/activity_main.xml", "res/layout/part_panels.xml",
+            "res/drawable/bg_card.xml", "res/drawable/bg_status.xml",
+            "res/drawable/bg_pill.xml", "res/drawable/bg_button_filled.xml",
+            "res/drawable/bg_tile.xml", "res/drawable/dot.xml", "res/drawable/dot_neutral.xml",
+            "res/values-v31/colors.xml", "res/values-night-v31/colors.xml",
+            "res/color/ripple_tonal.xml", "res/color/tile_bg.xml", "res/color/tile_fg.xml",
+        ):
+            self.assertFalse((ROOT / relative).exists(), relative)
+        for path in (ROOT / "res").rglob("*.xml"):
+            if path.parent.name.startswith("values"):
+                for child in ElementTree.parse(path).getroot():
+                    name = child.get("name") or ""
+                    self.assertFalse(name.startswith("sill_"), f"{path}: {name}")
+
+    def test_sill_integration_sources(self):
+        app_java = {p.name: p.read_text(encoding="utf-8") for p in ROOT.glob("*.java")}
+        self.assertIn("extends com.hezric.sill.ConfigBroadcast", app_java["ConfigBroadcast.java"])
+        self.assertIn("implements Settings", app_java["EarshotSettings.java"])
+        self.assertIn("SafTransfer", app_java["Refresh.java"])
+        self.assertIn("NativeComponents", app_java["Refresh.java"])
+        self.assertIn("ShizukuAccess", app_java["Earshot.java"])
+        self.assertIn("JsonCodec", app_java["Earshot.java"])
+        self.assertIn("getPackageInfo", app_java["Refresh.java"])
+        self.assertIn("getAudioDevicesForAttributes", app_java["Badge.java"])
+        self.assertIn("slotOwner", app_java["Bar.java"])
+        self.assertNotIn("new Binder()", app_java["Earshot.java"])
+        self.assertNotIn("ShizukuBinderWrapper", app_java["Earshot.java"])
+        for name, source in app_java.items():
+            self.assertIsNone(re.search(
+                r'(?i)\b(?:\w+_)?version(?:_?name)?\s*=\s*"v?\d+\.\d+\.\d+', source), name)
+        self.assertFalse((ROOT / "Config.java").exists())
+
+    def test_pinned_sill_submodule(self):
+        modules = (ROOT / ".gitmodules").read_text(encoding="utf-8")
+        self.assertIn("https://github.com/Hezric/Sill.git", modules)
+        head = subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=ROOT / "vendor/sill", text=True).strip()
+        self.assertEqual(head, SILL_COMMIT)
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain"], cwd=ROOT / "vendor/sill", text=True)
+        self.assertEqual(status, "")
 
     def test_public_inputs(self):
         files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
         suspect = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82}|(?:[\da-f]{2}:){5}[\da-f]{2}|[A-Z]:\\Users\\", re.I)
         for name in filter(None, files):
             path = ROOT / name
+            if not path.is_file():
+                continue
             self.assertNotIn(path.suffix.lower(), {".jks", ".keystore", ".p12", ".pem", ".key", ".apk"})
             self.assertFalse(suspect.search(path.read_bytes()), name)
 
@@ -92,5 +144,5 @@ class ResourceTests(unittest.TestCase):
         for name in EARSHOT_STATUS_ICONS:
             self.assertTrue((drawable / f"ic_app_{name}.xml").is_file())
             self.assertFalse((drawable / f"ic_ui_{name}.xml").exists())
-        for relative in ("Forms.java", "Refresh.java", "res/layout/part_hero.xml"):
+        for relative in ("Forms.java", "Refresh.java"):
             self.assertNotIn("ic_ui_", (earshot / relative).read_text(encoding="utf-8"))
