@@ -9,7 +9,7 @@ Start with [README.md](README.md). Before changing Bluetooth detection, permissi
 
 ## Verification
 
-With the SDK and dependencies prepared as in the README, run `python build.py` offline from a Git checkout. It runs the Python and Java suites and validates the unsigned APK. Keep signing material outside the checkout. Run `python build.py --debug`, `python tools/product_policy.py`, `python vendor/sill/tools/product_policy.py --sources` and `truing validate .` locally. Before landing, run `truing run .` against both READMEs. Keep the four rules in the flat rubric synchronized with the two tracked packs.
+With the SDK and dependencies prepared as in CONTRIBUTING.md, run `python build.py` offline from a Git checkout. It runs the Python and Java suites and validates the unsigned APK. Keep signing material outside the checkout. Run `python build.py --debug`, `python tools/product_policy.py`, `python vendor/sill/tools/product_policy.py --sources` and `truing validate .` locally. Before landing, run `truing run .` against both READMEs. Keep the inherited product pack and local rubric rule synchronized with the tracked packs.
 
 ## Capability contracts
 
