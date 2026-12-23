@@ -4,6 +4,7 @@ import android.bluetooth.*;
 import android.content.*;
 import android.media.*;
 import android.os.*;
+import java.util.List;
 import static android.media.AudioDeviceInfo.*;
 
 public final class Badge extends BroadcastReceiver {
@@ -24,14 +25,41 @@ public final class Badge extends BroadcastReceiver {
         return cod == BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET;
     }
 
+    static boolean supportedOutput(int type) {
+        return type == TYPE_BLUETOOTH_A2DP || type == TYPE_BLE_HEADSET
+                || type == TYPE_BLUETOOTH_SCO || type == TYPE_HEARING_AID;
+    }
+
+    private static AudioDeviceInfo firstSupported(List<AudioDeviceInfo> devices) {
+        if (devices == null) return null;
+        for (AudioDeviceInfo device : devices)
+            if (device != null && supportedOutput(device.getType())) return device;
+        return null;
+    }
+
+    /** Prefer the device currently routed for media or calls, then fall back to a connected output. */
+    private static AudioDeviceInfo routedOutput(AudioManager audio) {
+        if (audio == null || Build.VERSION.SDK_INT < 33) return null;
+        for (int usage : new int[]{AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_VOICE_COMMUNICATION}) {
+            try {
+                AudioAttributes attributes = new AudioAttributes.Builder().setUsage(usage).build();
+                AudioDeviceInfo active = firstSupported(audio.getAudioDevicesForAttributes(attributes));
+                if (active != null) return active;
+            } catch (RuntimeException | LinkageError ignored) {
+                // The device can reject the route query; keep the connected-output fallback.
+            }
+        }
+        return null;
+    }
+
     /** Posts or clears the badge; returns {title, form id, address} of the routed device, or null. */
     static String[] sync(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        for (AudioDeviceInfo output : context.getSystemService(AudioManager.class)
-                .getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-            int type = output.getType();
-            if (type != TYPE_BLUETOOTH_A2DP && type != TYPE_BLE_HEADSET &&
-                    type != TYPE_BLUETOOTH_SCO && type != TYPE_HEARING_AID) continue;
+        AudioManager audio = context.getSystemService(AudioManager.class);
+        AudioDeviceInfo output = routedOutput(audio);
+        if (output == null && audio != null)
+            output = firstSupported(java.util.Arrays.asList(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)));
+        if (output != null) {
             String name = output.getProductName().toString().trim();
             if (name.equals(Build.MODEL) || BluetoothAdapter.checkBluetoothAddress(name)) name="";
             int cod=0;
@@ -39,12 +67,16 @@ public final class Badge extends BroadcastReceiver {
             BluetoothAdapter adapter=context.getSystemService(BluetoothManager.class).getAdapter();
             if (adapter!=null && BluetoothAdapter.checkBluetoothAddress(output.getAddress()) &&
                     context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==0) {
-                BluetoothDevice device=adapter.getRemoteDevice(output.getAddress());
-                BluetoothClass cls=device.getBluetoothClass();
-                if (cls!=null) cod=cls.getDeviceClass();
-                String alias=device.getAlias(), original=device.getName();
-                if (alias!=null && !alias.trim().isEmpty() && !BluetoothAdapter.checkBluetoothAddress(alias)) name=alias.trim();
-                model=name+" "+(original==null?"":original);
+                try{
+                    BluetoothDevice device=adapter.getRemoteDevice(output.getAddress());
+                    BluetoothClass cls=device.getBluetoothClass();
+                    if (cls!=null) cod=cls.getDeviceClass();
+                    String alias=device.getAlias(), original=device.getName();
+                    if (alias!=null && !alias.trim().isEmpty() && !BluetoothAdapter.checkBluetoothAddress(alias)) name=alias.trim();
+                    model=name+" "+(original==null?"":original);
+                }catch(SecurityException revoked){
+                    // Route information remains available without Nearby devices.
+                }
             }
             String address=output.getAddress();
             String form=Forms.resolve(context,address,model,cod);

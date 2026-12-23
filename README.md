@@ -13,7 +13,9 @@ Earshot shows the kind of Bluetooth audio device connected to your phone. A glan
 
 [Download the latest APK](https://github.com/Hezric/Earshot/releases/latest) for Android 12 or later. Check the APK against `SHA256SUMS` before installing. If Android reports a signing mismatch, keep your current installation and check the source.
 
-### Ask an agent
+### Use with an agent
+
+Copy this request to an agent with access to your phone.
 
 ```text
 Download the latest Earshot APK and SHA256SUMS from https://github.com/Hezric/Earshot/releases/latest. Verify the hash and confirm my Android device. Install with adb install -r and check adb shell pm path com.hezric.headphonebadge. Stop on a signature mismatch. Never uninstall or ask for a signing key.
@@ -25,9 +27,13 @@ Allow Nearby devices, notifications and background use. Connect a Bluetooth audi
 
 On supported One UI devices, start [Shizuku](https://shizuku.rikka.app/) in ADB mode and grant Earshot access for a direct status icon. Otherwise a silent notification carries the icon. See [compatibility and recovery](docs/features/badge.md).
 
+### Backup
+
+In **Settings**, export your icon choices or restore them from a file. A backup includes Bluetooth addresses and the icons you chose. Keep it private. Importing replaces all manual choices. See [managed backups](docs/features/badge.md#managed-backups) for ADB instructions and limitations.
+
 ## Build from source
 
-Use a Git checkout, Python 3.11+, wget, JDK 17 (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) and platform-tools. Keep your own single-key keystore outside the checkout and retain it for updates.
+Use a Git checkout with `vendor/sill` initialized (`git submodule update --init --recursive`), Python 3.11+, wget, JDK 17 (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) and platform-tools. Keep your own single-key keystore outside the checkout and retain it for updates.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.1"
@@ -36,4 +42,4 @@ python build.py --fetch --keystore /path/to/your.keystore
 adb install -r dist/Earshot.apk
 ```
 
-Enter the password at the prompt. After the first download, `python build.py` runs the tests and builds an unsigned APK offline. See the [Shizuku API license](assets/licenses/Shizuku-API.txt) for bundled dependencies.
+Enter the password at the prompt. After the first download, `python build.py` runs the tests and builds an unsigned APK offline. Bundled dependency licenses: [Shizuku API](assets/licenses/Shizuku-API.txt) and [Sill](assets/licenses/Sill.txt).

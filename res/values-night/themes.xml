@@ -1,7 +1,13 @@
 <?xml version="1.0"?>
 <resources>
-    <!-- Dark page: light status and navigation bar icons. -->
-    <style name="Theme.Earshot" parent="Base.Theme.Earshot">
+    <style name="Theme.Earshot" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowBackground">@color/sill_page</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:colorAccent">@color/sill_primary</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
