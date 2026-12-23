@@ -17,6 +17,11 @@ class BarChecks {
                 + "  felica_lock -> StatusBarIcon(icon=Icon(typ=RESOURCE pkg=com.other.app id=0x7f0700ed) visible user=0 )\n"
                 + "  wifi -> StatusBarIcon(icon=Icon(typ=RESOURCE pkg=android id=0x1) visible user=0 )\n"
                 + "  mCurrentRequestAddTilePackages=[\n";
+        check(Bar.hasIconData("  mIcons=\n  mCurrentRequestAddTilePackages=[\n  ]"), "complete empty AOSP icon map");
+        check(!Bar.hasIconData("  mIcons=\n  unknown\n  mCurrentRequestAddTilePackages=["), "malformed AOSP map");
+        check(Bar.emptyHolder("  4:(headset) holder=null ", "headset"), "free AOSP headset");
+        check(!Bar.emptyHolder("4:(headset) holder=null | 1 subSlots: other", "headset"), "headset in use");
+        check(!Bar.emptyHolder("4:(headset) holder=StatusBarIconHolder", "headset"), "occupied headset");
         check(!Bar.hasIconData(dump.substring(0,dump.indexOf("  mCurrent"))), "truncated dump");
         check("?".equals(Bar.slotOwner("mode -> StatusBarIcon(icon=Icon(typ=BITMAP)) pkg=com.hezric.headphonebadge", "mode")), "ignore description");
         check("?".equals(Bar.slotOwner("mode -> unknown pkg=com.hezric.headphonebadge", "mode")), "unknown owner");

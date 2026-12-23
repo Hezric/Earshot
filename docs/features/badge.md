@@ -4,13 +4,31 @@ On Android 13 and later, Earshot prefers the Bluetooth output currently routed f
 
 Nearby devices access lets Earshot read aliases and Bluetooth classes. A local per-device choice takes precedence over the [catalog](../../res/raw/headphone_catalog.json). With limited information, recognition can be less specific. Automatic mode restores detection.
 
-Direct icons require Shizuku 13 or later in shell mode. The user service accepts icon requests only from the app UID. Shizuku is not required: a silent notification carries the icon whenever it is unavailable or no usable status bar slot exists. Before changing or removing a status bar icon, Earshot inspects the current status bar slots and only uses a free slot or one already owned by Earshot, never overwriting or removing another app's icon. On One UI, Earshot prefers the remote pen slot on devices without pen support. On pen devices it checks NFC-F support before choosing the FeliCa slot or checking whether the mode slot is free. An incomplete icon dump or an unconfirmed free SystemUI holder triggers notification fallback. Firmware can change these internal interfaces. The pen path has not been verified on hardware. Background restrictions can delay updates.
+Direct icons require Shizuku 13 or later in shell mode. The user service accepts icon requests only from the app UID. When Right is selected and the shell is ready, cancel the notification before attempting the native icon. Report an unavailable slot without posting a second icon. Loss of access suppresses the selected route. Selecting Off during this fallback keeps the icon off even when access returns. Before changing or removing a status bar icon, Earshot inspects the current status bar slots and only uses a free slot or one already owned by Earshot, never overwriting or removing another app's icon. On One UI, Earshot prefers the remote pen slot on devices without pen support. On pen devices it checks NFC-F support before choosing the FeliCa slot or checking whether the mode slot is free. On Google devices Earshot checks the headset slot. An incomplete icon dump or an unconfirmed free SystemUI holder blocks a new icon. A complete empty icon map still requires the SystemUI check. Firmware can change these internal interfaces. The pen path has not been verified on hardware. Background restrictions can delay updates.
 
 ## Controls
 
-At 600 dp and above the stage and controls share equal columns. Narrow windows put remembered devices, access and backup in the bottom sheet. The stage shows only the current output. Four common forms are shortcuts. Open a remembered device for all seven forms. Choosing the detected form restores automatic recognition. Only two devices appear until expanded.
+At 600 dp and above the stage and controls share equal columns. The stage morphs between seven device contours and a surface-container-highest circle when disconnected. Connected artwork uses primary-container and on-primary-container tones. The disconnected icon uses on-surface-variant. The filled shape turns clockwise in 44 seconds and its outline counterclockwise in 70 seconds. Both stop on disconnect. Animation follows system motion settings. The main grid starts with Automatic followed by seven explicit overrides, even when the chosen type matches detection. The selected tile keeps its text metrics. English four-column labels use at most 12sp. Do not repeat the selected type in the heading. A 360 dp pane uses four columns
+at default font size. Narrower cells switch to two columns for larger text.
+In wide windows, place the Settings heading directly above Backup, after the status tiles. In compact windows, use Settings only as the gear sheet title. Place Off, Left and Right directly below the status title without a subtitle in one equal-width row of 70 dp minimum-height icon tiles. Use the device grid’s spacing and selection motion without an enclosing card or track. Nearby devices and background restrictions have separate actions above the device list.
+Blue accents use the Sill calibrated palette.
 
-A granted Shizuku shell enables enhancement by default. An explicit off choice persists locally and clears the owned slot. Report the right-hand icon only after the update succeeds. Otherwise show the left-hand notification path or the notification permission prompt. The enhancement switch is local to this installation.
+Preview the complete rows that fit below the type grid after reserving settings on wide screens or the stage on narrow screens. Open the full list in a separate sheet. Reset and Delete share a horizontal action row. Reset clears the override. Delete also removes the local history and hides the row until a new connection, without unpairing. The connections preference file records the local date when a new output is observed. Both lists show Current in a tonal capsule for the active output and MM-dd only for known dates on other devices. This history stays outside backups and the existing manual choice store.
+
+Off is the default. Left requires notifications and Right requires a ready Shizuku shell. A denied or canceled request retains the previous choice. Persist only the local choice, never grants. Migrate explicit legacy preferences to Right when enabled or Left when disabled, subject to access. Cancel the notification before publishing Right and clear the owned slot before posting Left. Off clears both. Report the right-hand icon only after the update succeeds.
+
+## Debug isolation
+
+The release ID remains `com.hezric.headphonebadge`. The debug ID is
+`com.hezric.earshot.debug`. Both use the same production UI. The manifest,
+Shizuku provider authority, status icon ownership and configuration actions
+use the installed ID. Android isolates their permissions, channels and data.
+Use the debug package with the fully qualified receiver class for debug ADB
+checks. Only debug builds include the explicit DUMP-protected
+FixtureDevices receiver. AUDIO_FIXTURE accepts off, single, multi or real
+and an optional form ID. Each command replaces the synthetic state. Multi supplies eight rows. Simulated connections exercise the same icon route as real devices. Device
+edits stay in a separate fixture store. Real clears that store. The build
+checks the compiled receiver and sample data in both APKs. Never restore a release backup into a debug installation.
 
 ## Managed backups
 
@@ -31,4 +49,4 @@ On POSIX storage the export uses mode `0640` so the storage group can read the f
 
 ## Verification
 
-Run `python build.py` after [setup](../../README.md#build-from-source) to check the catalog, Java classification, manifest, Sill integration and vector geometry. For a device check, connect and disconnect a headset with and without Shizuku, verify notification fallback and clearing, then select a different icon and reopen the app to verify persistence. Check export and import through both the backup row and the shell receiver. On an isolated installation, change a synthetic choice between export and restore, then compare the new export byte for byte. Send the same ordered import from an app without DUMP first and verify that the input remains untouched. Confirm that an invalid form leaves the previous choices intact.
+Run `python build.py` after [setup](../../README.md#build-from-source) to check the catalog, Java classification, manifest, Sill integration and vector geometry. For a device check, connect and disconnect a headset with and without Shizuku, verify switching, denial and clearing, then select a different icon and reopen the app to verify persistence. Check export and import through both the backup row and the shell receiver. On an isolated installation, change a synthetic choice between export and restore, then compare the new export byte for byte. Send the same ordered import from an app without DUMP first and verify that the input remains untouched. Confirm that an invalid form leaves the previous choices intact.

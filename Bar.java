@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 import rikka.shizuku.SystemServiceHelper;
 
 public final class Bar extends IBar.Stub {
-    private static final String PACKAGE="com.hezric.headphonebadge";
+    private static final String PACKAGE=Identity.ID;
     private static final Pattern OWNER=Pattern.compile(
             "^StatusBarIcon\\(icon=Icon\\(typ=RESOURCE pkg=([A-Za-z0-9_.]+) id=");
     private final int appUid;
@@ -37,6 +37,10 @@ public final class Bar extends IBar.Stub {
 
     static List<String> candidates(PackageManager pm){
         List<String> slots=new ArrayList<>();
+        if("Google".equalsIgnoreCase(android.os.Build.MANUFACTURER)){
+            slots.add("headset");
+            return slots;
+        }
         boolean stylus=pm.hasSystemFeature("com.sec.feature.spen_usp")
                 || pm.hasSystemFeature("android.hardware.touchscreen.stylus")
                 || pm.hasSystemFeature("android.hardware.stylus");
@@ -60,7 +64,9 @@ public final class Bar extends IBar.Stub {
         if(dump==null) return false;
         int start=dump.indexOf("mIcons=");
         int icon=dump.indexOf(" -> StatusBarIcon(",start);
-        return start>=0 && icon>start && dump.indexOf("\n  mCurrentRequestAddTilePackages=",icon)>icon;
+        int end=dump.indexOf("\n  mCurrentRequestAddTilePackages=",start);
+        return start>=0 && end>start && (dump.substring(start+"mIcons=".length(),end).trim().isEmpty()
+                || (icon>start && icon<end));
     }
 
     /** Returns null when the slot is absent, "" when explicitly empty, or its package/unknown marker. */
@@ -80,7 +86,7 @@ public final class Bar extends IBar.Stub {
     }
 
     static boolean isKnownSlot(String slot){
-        return "remote_spen".equals(slot) || "felica_lock".equals(slot) || "mode".equals(slot);
+        return "headset".equals(slot) || "remote_spen".equals(slot) || "felica_lock".equals(slot) || "mode".equals(slot);
     }
 
     private static String statusbarDump(){

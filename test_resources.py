@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
-SILL_COMMIT = "3ce051f5a4b6170af9462749f5b48f93d0f7847c"
+SILL_COMMIT = "f8f1976cd86c5c3b6ef218465bf7354e6462b21a"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
@@ -41,6 +41,111 @@ def earshot_canvas_errors(earshot):
 
 
 class ResourceTests(unittest.TestCase):
+    def test_debug_identity(self):
+        import build
+        release = build.manifest_for(False)
+        debug = build.manifest_for(True)
+        self.assertEqual(release.get("package"), "com.hezric.headphonebadge")
+        self.assertEqual(debug.get("package"), "com.hezric.earshot.debug")
+        self.assertEqual(debug.find("application").get(ANDROID_NS + "label"), "@string/app_debug")
+        self.assertEqual(debug.find(".//provider").get(ANDROID_NS + "authorities"),
+                         "com.hezric.earshot.debug.shizuku")
+        self.assertEqual({a.get(ANDROID_NS + "name") for a in debug.findall(".//action")
+                          if ".config." in a.get(ANDROID_NS + "name")},
+                         {"com.hezric.earshot.debug.config." + a for a in ("EXPORT", "IMPORT")})
+        for element in debug.iter():
+            if element.tag in {"application", "activity", "receiver"}:
+                self.assertTrue(element.get(ANDROID_NS + "name").startswith("com.hezric.headphonebadge."))
+
+    def test_explicit_off_after_permission_loss(self):
+        ui = (ROOT / "Refresh.java").read_text("utf8")
+        self.assertTrue("tile.setOnClickListener(v->chooseRoute(route));" in ui,
+                        "An already selected Off must still reach persistence")
+
+    def test_debug_labels_are_private_to_debug_builds(self):
+        import build
+        from io import BytesIO
+        from zipfile import ZipFile
+        for folder, label in (("values", "Earshot Debug"), ("values-zh-rCN", "耳畔（调试）")):
+            with self.subTest(folder=folder):
+                path = Path("res") / folder / "strings.xml"
+                self.assertIsNone(ElementTree.parse(ROOT / path).find("string[@name='app_debug']"))
+                self.assertEqual(ElementTree.parse(ROOT / "debug" / path).findtext("string[@name='app_debug']"), label)
+                with ZipFile(BytesIO(), "w") as archive:
+                    archive.writestr("AndroidManifest.xml", b"clean")
+                    archive.writestr("resources.arsc", bytes(label, "utf-16-le"))
+                    with self.assertRaises(SystemExit):
+                        build.check_fixture(archive, False)
+
+    def test_fixture_isolation(self):
+        import build
+        from io import BytesIO
+        from zipfile import ZipFile
+        def receivers(debug):
+            return [node for node in build.manifest_for(debug).findall("application/receiver")
+                    if node.get(ANDROID_NS + "name").endswith("FixtureDevices$Receiver")]
+        self.assertFalse(receivers(False))
+        receiver, = receivers(True)
+        self.assertEqual(receiver.get(ANDROID_NS + "permission"), "android.permission.DUMP")
+        self.assertEqual(receiver.get(ANDROID_NS + "exported"), "true")
+        with ZipFile(BytesIO(), "w") as archive:
+            archive.writestr("AndroidManifest.xml", b"clean")
+            archive.writestr("classes2.dex", b"Lcom/hezric/headphonebadge/FixtureDevices;")
+            with self.assertRaisesRegex(SystemExit, "FixtureDevices"):
+                build.check_fixture(archive, False)
+
+    def test_live_review(self):
+        ui = (ROOT / "Refresh.java").read_text("utf8")
+        grid = ui.split("void buildIcons(", 1)[1].split("void tiles(", 1)[0]
+        with self.subTest("selection is announced once"):
+            self.assertNotRegex(grid, r"form_auto|form_manual|line[.]addView")
+        with self.subTest("permission actions"):
+            self.assertIn("Expressive.action(row", ui)
+        with self.subTest("fixed status selector"):
+            status = ui.split("void buildStatus(){")[1].split("void chooseRoute")[0]
+            self.assertFalse("icon_detail" in ui)
+            self.assertTrue("screen.settingsAction(header,getString(R.string.section_settings),settingsHeading)" in ui)
+            self.assertLess(ui.index("buildStatus();"), ui.index("column.addView(settingsHeading"))
+            self.assertLess(ui.index("column.addView(settingsHeading"), ui.index("Expressive.backup("))
+            self.assertNotRegex(status, r"setting\(|segments\(|setBackground|addIssue|setVisibility")
+            self.assertEqual(status.count("Expressive.tile("), 1)
+            self.assertEqual(re.findall(r"R.drawable.ic_route_(\w+)", status), ["off", "left", "right"])
+            self.assertEqual(re.findall(r"R.string.route_(\w+)", status), ["off", "left", "right"])
+            self.assertIn("new LinearLayout.LayoutParams(0,-1,1)", status)
+            self.assertIn("cell.setMarginStart(dp(3))", status)
+            self.assertIn("route==previousRoute", status)
+            for name in ("off", "left", "right"):
+                icon = ElementTree.parse(ROOT / f"res/drawable/ic_route_{name}.xml").getroot()
+                self.assertEqual(icon.get(ANDROID_NS + "width"), "24dp")
+            self.assertIn("permission.POST_NOTIFICATIONS", ui)
+            badge = (ROOT / "Badge.java").read_text("utf8")
+            self.assertRegex(badge, r"route==RIGHT\)\{\s*manager.cancel")
+            self.assertLess(badge.index("route==OFF"), badge.index("manager.notify"))
+        with self.subTest("automatic first"):
+            labels = re.findall(r"R.string.(\w+)", ui.split("int[] labels={")[1].split("};")[0])
+            self.assertEqual(labels, "standard buds cans open band speaker car form_generic".split())
+            self.assertTrue("j==0?null:Forms.IDS[j-1]" in ui and "Forms.UI_ICONS[j-1]" in ui)
+        with self.subTest("horizontal device actions"):
+            self.assertEqual(ui.count("Expressive.action(actions,"), 2)
+            self.assertIn("actions.setOrientation(LinearLayout.HORIZONTAL)", ui)
+        with self.subTest("icon crossfade"):
+            art = (ROOT / "DeviceArt.java").read_text("utf8")
+            self.assertTrue("previous.draw(canvas)" in art and "icon.setAlpha" in art)
+        with self.subTest("current badge"):
+            self.assertIn("stamp.setBackground", ui)
+            self.assertIn("stamp.setGravity(Gravity.CENTER)", ui)
+            self.assertIn("stamp.setMinWidth(", ui)
+            self.assertIn("sill_on_tonal", ui.split("TextView stamp=", 1)[1].split("row.addView(stamp)", 1)[0])
+        with self.subTest("preview reserves measured space"):
+            self.assertNotIn("wide?5:2", ui)
+            self.assertIn("column.getMeasuredHeight()", ui)
+            self.assertIn("screen.stage.getMeasuredHeight()", ui)
+        with self.subTest("outer spacing budget"):
+            self.assertNotIn("wide?4:19", ui)
+            self.assertIn("dp(wide?4:10)", ui)
+        with self.subTest("English grid inset"):
+            self.assertIn("tileTextSize(", ui)
+
     def test_manifest(self):
         manifest = ElementTree.parse(ROOT / "AndroidManifest.xml").getroot()
         self.assertEqual(manifest.get("package"), "com.hezric.headphonebadge")
@@ -80,6 +185,35 @@ class ResourceTests(unittest.TestCase):
                     name = child.get("name") or ""
                     self.assertFalse(name.startswith("sill_"), f"{path}: {name}")
 
+    def test_bilingual_ui(self):
+        def strings(folder):
+            items = ElementTree.parse(ROOT / "res" / folder / "strings.xml").getroot()
+            return {e.get("name"): e.text for e in items}
+
+        en, zh = strings("values"), strings("values-zh-rCN")
+        self.assertEqual(en.keys(), zh.keys())
+        self.assertEqual((en["current"], zh["current"]), ("Current", "当前"))
+        for key, value in en.items():
+            self.assertTrue(value.strip() and zh[key].strip(), key)
+            self.assertEqual(sorted(re.findall(r"%\d+\$[sd]", value)),
+                             sorted(re.findall(r"%\d+\$[sd]", zh[key])), key)
+        for path in ROOT.glob("*.java"):
+            source = path.read_text("utf-8")
+            self.assertFalse(set(re.findall(r"(?<!\.)R\.string\.(\w+)", source)) - en.keys(), path)
+            self.assertNotRegex(source, r'\bset(?:Text|Title|Hint|Message|ContentDescription)\("\w')
+            self.assertNotRegex(source, r'"[^"\n]*[\u4e00-\u9fff]')
+
+    def test_device_labels(self):
+        for folder, other, title, auto in (("values", "Other audio", "Device type", "Automatic"),
+                                           ("values-zh-rCN", "其他音频", "设备类型", "自动识别")):
+            strings = {e.get("name"): e.text for e in
+                       ElementTree.parse(ROOT / "res" / folder / "strings.xml").getroot()}
+            self.assertEqual([strings[k] for k in ("form_generic", "icons", "standard")],
+                             [other, title, auto])
+            labels = [strings[k] for k in ("buds", "cans", "open", "band", "speaker", "car",
+                                           "form_generic", "standard")]
+            self.assertEqual(len(set(labels)), 8)
+
     def test_sill_integration_sources(self):
         app_java = {p.name: p.read_text("utf-8") for p in ROOT.glob("*.java")}
         self.assertIn("extends com.hezric.sill.ConfigBroadcast", app_java["ConfigBroadcast.java"])
@@ -88,7 +222,7 @@ class ResourceTests(unittest.TestCase):
         self.assertIn("NativeComponents", app_java["Refresh.java"])
         self.assertIn("ShizukuAccess", app_java["Earshot.java"])
         self.assertIn("JsonCodec", app_java["Earshot.java"])
-        for component in ("AdaptiveScreen", "Expressive.items", "Expressive.access", "Expressive.backup"):
+        for component in ("AdaptiveScreen", "screen.openPanel", "Expressive.tile", "Expressive.backup"):
             self.assertIn(component, app_java["Refresh.java"])
         self.assertIn("getAudioDevicesForAttributes", app_java["Badge.java"])
         self.assertIn("slotOwner", app_java["Bar.java"])

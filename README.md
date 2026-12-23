@@ -23,9 +23,9 @@ Download the latest Earshot APK and SHA256SUMS from https://github.com/Hezric/Ea
 
 ## Use
 
-Allow Nearby devices, notifications and background use. Connect a Bluetooth audio device. Pick a common icon on the main screen. Open Settings on a narrow screen to see remembered devices. Tap a paired device to pick one of seven icons or return to automatic recognition.
+Allow Nearby devices and background use. Connect a Bluetooth audio device. Pick one of seven device types or choose Automatic. Tap a remembered device to edit it, or open the full list. On a narrow screen, the gear opens Settings.
 
-On supported One UI devices, start [Shizuku](https://shizuku.rikka.app/) in ADB mode and grant Earshot access to enable the right-hand status icon. Turn off enhancement to return to the notification. A silent notification also carries the icon when the direct slot is unavailable. See [compatibility and recovery](docs/features/badge.md).
+Status bar icons start off. Choose Left for a silent notification or Right for a native icon on supported devices. Right requires [Shizuku](https://shizuku.rikka.app/) in ADB mode. See [compatibility and recovery](docs/features/badge.md).
 
 ### Backup
 
@@ -33,16 +33,16 @@ Use **Backup** to export your icon choices or restore them from a file. A backup
 
 ## Build from source
 
-Use a Git checkout with `vendor/sill` initialized (`git submodule update --init --recursive`), Python 3.11+, wget, JDK 17 (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) and platform-tools. Keep your own single-key keystore outside the checkout and retain it for updates.
+Use a Git checkout with `vendor/sill` initialized (`git submodule update --init --recursive`), Python 3.11+, wget, JDK 17 (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) and platform-tools.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.1"
 python -B -m unittest
-python build.py --fetch --keystore /path/to/your.keystore
-adb install -r dist/Earshot.apk
+python build.py --fetch
+python build.py --debug
 ```
 
-Enter the password at the prompt. After the first download, `python build.py` runs the tests and builds an unsigned APK offline. Bundled dependency licenses: [Shizuku API](assets/licenses/Shizuku-API.txt) and [Sill](assets/licenses/Sill.txt).
+Sign debug builds only with the Android debug key. GitHub Actions handles release signing. After the first download, `python build.py` runs the tests and builds an unsigned release APK offline. Use `python build.py --debug` for an unsigned debuggable APK. Bundled dependency licenses: [Shizuku API](assets/licenses/Shizuku-API.txt) and [Sill](assets/licenses/Sill.txt).
 
 ## Release signing
 

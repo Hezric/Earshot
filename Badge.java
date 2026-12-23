@@ -9,11 +9,11 @@ import static android.media.AudioDeviceInfo.*;
 
 public final class Badge extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
-        sync(context);
+        Earshot.notifyChanged(context);
         // Bluetooth broadcasts can precede AudioPolicy routing. Reconcile once per event.
         PendingResult pending = goAsync();
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            try { sync(context); } finally { pending.finish(); }
+            try { Earshot.notifyChanged(context); } finally { pending.finish(); }
         }, 1600);
     }
 
@@ -54,19 +54,23 @@ public final class Badge extends BroadcastReceiver {
 
     static final class Output {
         final String title, form, address, automatic;
-        final boolean direct, visible;
-        Output(String title,String form,String address,String automatic,boolean direct,boolean visible){
+        final int route;
+        final boolean visible;
+        Output(String title,String form,String address,String automatic,int route,boolean visible){
             this.title=title;
             this.form=form;
             this.address=address;
             this.automatic=automatic;
-            this.direct=direct;
+            this.route=route;
             this.visible=visible;
         }
     }
 
+    static SharedPreferences history(Context context){
+        return context.getSharedPreferences("connections",Context.MODE_PRIVATE);
+    }
+
     static Output sync(Context context) {
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
         AudioManager audio = context.getSystemService(AudioManager.class);
         AudioDeviceInfo output = routedOutput(audio);
         if (output == null && audio != null)
@@ -91,39 +95,80 @@ public final class Badge extends BroadcastReceiver {
                 }
             }
             String address=output.getAddress();
+            if(Forms.validAddress(address)){
+                SharedPreferences history=history(context);
+                String today=java.time.LocalDate.now().toString();
+                if(!address.equals(history.getString("active",null))){
+                    history.edit().putString("active",address).putString(address,today)
+                            .remove("hidden:"+address).apply();
+                }
+            }
             String automatic=Forms.auto(context,model,cod);
             String manual=Forms.manual(context,address);
             String form=manual==null?automatic:manual;
             int i=Forms.index(form);
             String kind=context.getString(Forms.LABELS[i]);
             String title=name.isEmpty()?kind:name;
-            if(((Earshot)context.getApplicationContext()).update(Forms.ICONS[i],kind)){
-                manager.cancel(1);
-                return new Output(title,form,address,automatic,true,true);
-            }
-            NotificationChannel channel = new NotificationChannel("audio", context.getString(R.string.channel),
-                    NotificationManager.IMPORTANCE_LOW);
-            channel.setSound(null, null);
-            channel.enableVibration(false);
-            channel.setShowBadge(false);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
-            manager.createNotificationChannel(channel);
-            manager.notify(1, new Notification.Builder(context, channel.getId())
-                    .setSmallIcon(Forms.UI_ICONS[i])
-                    .setColor(context.getColor(android.R.color.system_accent1_600))
-                    .setContentTitle(title)
-                    .setContentText(context.getString(R.string.connected))
-                    .setSubText(kind)
-                    // Tapping the card opens the app, where a wrong form can be corrected.
-                    .setContentIntent(PendingIntent.getActivity(context, 0,
-                            new Intent(context, Refresh.class), PendingIntent.FLAG_IMMUTABLE))
-                    .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
-                    .setVisibility(Notification.VISIBILITY_SECRET).build());
-            return new Output(title,form,address,automatic,false,manager.areNotificationsEnabled()
-                    && manager.getNotificationChannel("audio").getImportance()!=NotificationManager.IMPORTANCE_NONE);
+            return publish(context,title,form,address,automatic);
         }
+        history(context).edit().remove("active").apply();
+        return clear(context);
+    }
+
+    static final int OFF=0,LEFT=1,RIGHT=2;
+
+    static int choose(int previous,int requested,boolean notifications,boolean shell){
+        if(requested==OFF || (requested==LEFT && notifications) || (requested==RIGHT && shell))
+            return requested;
+        return previous;
+    }
+
+    static int hint(int route,boolean visible){
+        if(route==RIGHT) return visible?R.string.right:R.string.right_pending;
+        return route==LEFT && visible?R.string.left:R.string.icon_off;
+    }
+
+    static Output publish(Context context,String title,String form,String address,String automatic){
+        Earshot app=(Earshot)context.getApplicationContext();
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        int i=Forms.index(form);
+        String kind=context.getString(Forms.LABELS[i]);
+        int route=app.route();
+        if(route==RIGHT){
+            manager.cancel(1);
+            boolean visible=app.update(Forms.ICONS[i],kind);
+            return new Output(title,form,address,automatic,RIGHT,visible);
+        }
+        boolean cleared=app.update(0,"");
+        if(route==OFF || !cleared){
+            manager.cancel(1);
+            return new Output(title,form,address,automatic,route,false);
+        }
+        NotificationChannel channel = new NotificationChannel("audio", context.getString(R.string.channel),
+                NotificationManager.IMPORTANCE_LOW);
+        channel.setSound(null, null);
+        channel.enableVibration(false);
+        channel.setShowBadge(false);
+        channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+        manager.createNotificationChannel(channel);
+        manager.notify(1, new Notification.Builder(context, channel.getId())
+                .setSmallIcon(Forms.UI_ICONS[i])
+                .setColor(context.getColor(android.R.color.system_accent1_600))
+                .setContentTitle(title)
+                .setContentText(context.getString(R.string.connected))
+                .setSubText(kind)
+                // Tapping the card opens the app, where a wrong form can be corrected.
+                .setContentIntent(PendingIntent.getActivity(context, 0,
+                        new Intent(context, Refresh.class), PendingIntent.FLAG_IMMUTABLE))
+                .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+                .setVisibility(Notification.VISIBILITY_SECRET).build());
+        return new Output(title,form,address,automatic,LEFT,manager.areNotificationsEnabled()
+                && manager.getNotificationChannel("audio").getImportance()!=NotificationManager.IMPORTANCE_NONE);
+    }
+
+    static Output clear(Context context){
         ((Earshot)context.getApplicationContext()).update(0,"");
-        manager.cancel(1);
+        context.getSystemService(NotificationManager.class).cancel(1);
         return null;
     }
 }

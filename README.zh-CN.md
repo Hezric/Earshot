@@ -23,9 +23,9 @@
 
 ## 使用
 
-允许访问附近设备、发送通知和后台运行，再连接蓝牙音频设备。主界面可直接选常用图标。窄屏点「设置」查看已记住的设备。点按已配对设备，可以从七种图标中选择，也可以恢复自动识别。
+允许访问附近设备和后台运行，再连接蓝牙音频设备。在主界面选择七种设备类型之一，或恢复自动识别。点按已记住的设备可单独修改，也可以查看全部设备。窄屏点右上角齿轮打开设置。
 
-支持的 One UI 设备可在 ADB 模式下启动 [Shizuku](https://shizuku.rikka.app/) 并授权耳畔，授权后自动开启右侧图标。关闭增强可恢复左侧通知。其他情况下，图标通过静默通知显示。详见[兼容性与恢复](docs/features/badge.md)。
+状态栏图标默认关闭。选择左侧时使用静默通知，选择右侧时在支持的设备上使用原生图标，需要以 ADB 模式启动 [Shizuku](https://shizuku.rikka.app/) 并授权。详见[兼容性与恢复](docs/features/badge.md)。
 
 ### 备份
 
@@ -33,16 +33,16 @@
 
 ## 从源码构建
 
-准备已初始化 `vendor/sill` 的 Git 工作副本（`git submodule update --init --recursive`）、Python 3.11+、wget、JDK 17（`JAVA_HOME`）、Android SDK（`ANDROID_HOME`）及平台工具。请在仓库外保存自己的单密钥签名库，升级时沿用。
+准备已初始化 `vendor/sill` 的 Git 工作副本（`git submodule update --init --recursive`）、Python 3.11+、wget、JDK 17（`JAVA_HOME`）、Android SDK（`ANDROID_HOME`）及平台工具。
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.1"
 python -B -m unittest
-python build.py --fetch --keystore /path/to/your.keystore
-adb install -r dist/Earshot.apk
+python build.py --fetch
+python build.py --debug
 ```
 
-按提示输入密码。首次下载依赖后，运行 `python build.py` 即可离线测试并生成未签名 APK。随包依赖许可见 [Shizuku API](assets/licenses/Shizuku-API.txt) 与 [Sill](assets/licenses/Sill.txt)。
+调试版仅用 Android 调试密钥签名。正式版由 GitHub Actions 签名。首次下载依赖后，运行 `python build.py` 即可离线测试并生成未签名发布版 APK。运行 `python build.py --debug` 可生成未签名调试版 APK。随包依赖许可见 [Shizuku API](assets/licenses/Shizuku-API.txt) 与 [Sill](assets/licenses/Sill.txt)。
 
 ## 发布签名
 

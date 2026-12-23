@@ -91,14 +91,56 @@ def libraries(folder, fetch):
             raise SystemExit(f"Missing or invalid {jar}. Use --fetch for missing dependencies.")
 
 
+def manifest_for(debug):
+    manifest = ElementTree.parse(ROOT / "AndroidManifest.xml").getroot()
+    if not debug:
+        return manifest
+    namespace = manifest.get("package")
+    app_id = "com.hezric.earshot.debug"
+    manifest.set("package", app_id)
+    manifest.find("application").set(ANDROID_NS + "label", "@string/app_debug")
+    ElementTree.SubElement(manifest.find("application"), "receiver", {
+        ANDROID_NS + "name": namespace + ".FixtureDevices$Receiver",
+        ANDROID_NS + "exported": "true",
+        ANDROID_NS + "permission": "android.permission.DUMP",
+    })
+    for node in manifest.iter():
+        name = node.get(ANDROID_NS + "name", "")
+        if node.tag in {"application", "activity", "service", "receiver", "provider"} and name.startswith("."):
+            node.set(ANDROID_NS + "name", namespace + name)
+        if node.tag == "provider":
+            key = ANDROID_NS + "authorities"
+            node.set(key, node.get(key).replace(namespace + ".", app_id + "."))
+        if node.tag == "action" and name.startswith(namespace + "."):
+            node.set(ANDROID_NS + "name", app_id + name[len(namespace):])
+    return manifest
+
+
+def check_fixture(archive, debug):
+    markers = ("Earshot Debug", "耳畔（调试）", "FixtureDevices", "earshot_audio_fixture", "AUDIO_FIXTURE", "Luna Buds",
+               "Alto Studio", "Orbit Mini", "Aurora Drive", "Breeze Air", "Halo Flex", "Echo Link", "Iris Mini")
+    payload = b"".join(archive.read(name) for name in archive.namelist())
+    for marker in markers:
+        found = any(bytes(marker, codec) in payload for codec in ("utf8", "utf-16-le"))
+        if found != debug:
+            raise SystemExit(f"Unexpected debug content: {marker}")
+    manifest = archive.read("AndroidManifest.xml")
+    if any(bytes("FixtureDevices$Receiver", e) in manifest for e in ("utf8", "utf-16-le")) != debug:
+        raise SystemExit("Unexpected Bluetooth fixture receiver")
+    print("Bluetooth fixture:", "debug only" if debug else "absent from release")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true", help="download missing build dependencies")
     parser.add_argument("--libraries", type=Path, default=ROOT / ".local-state/libs")
-    parser.add_argument("--keystore", type=Path, help="sign with this local keystore")
+    parser.add_argument("--debug", action="store_true", help="build an unsigned debuggable APK")
     args = parser.parse_args()
     check_submodule()
     check_collisions()
+    manifest = manifest_for(args.debug)
+    app_id = manifest.get("package")
+    namespace = manifest_for(False).get("package")
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = sdk / "build-tools/35.0.1"
     platform = sdk / "platforms/android-35"
@@ -119,22 +161,39 @@ def main():
             ROOT / "com/hezric/headphonebadge/IBar.aidl", "IBar.java")
         run(tools / "aapt2", "compile", "--dir", ROOT / "res", "-o", "compiled.zip")
         run(tools / "aapt2", "compile", "--dir", SILL / "res", "-o", "sill-compiled.zip")
-        run(tools / "aapt2", "link", "-I", android, "-A", ROOT / "assets", "--manifest",
-            ROOT / "AndroidManifest.xml", "--java", ".", "--extra-packages", "com.hezric.sill",
-            "-o", "linked.apk", "compiled.zip", "sill-compiled.zip")
+        if args.debug:
+            run(tools / "aapt2", "compile", "--dir", ROOT / "debug/res", "-o", "debug-compiled.zip")
+        ElementTree.register_namespace("android", ANDROID_NS[1:-1])
+        ElementTree.ElementTree(manifest).write(Path(tmp) / "AndroidManifest.xml", "utf-8")
+        source = "FixtureDevices.open(context)" if args.debug else "new Devices(context)"
+        (Path(tmp) / "Identity.java").write_text(
+            f'package {namespace}; final class Identity {{ static final String ID = "{app_id}"; '
+            f'static Devices devices(android.content.Context context) {{ return {source}; }} }}',
+            "utf-8")
+        run(tools / "aapt2", "link", *(["--debug-mode"] if args.debug else []), "-I", android,
+            "-A", ROOT / "assets", "--manifest",
+            "AndroidManifest.xml", "--java", ".", "--custom-package", namespace, "--extra-packages", "com.hezric.sill",
+            "-o", "linked.apk", "compiled.zip", "sill-compiled.zip", *(["debug-compiled.zip"] if args.debug else []))
         run(tools / "aapt2", "optimize", "--collapse-resource-names", "--shorten-resource-paths",
             "-o", "unsigned.apk", "linked.apk")
         # Keep the UTF-8 flag intact at runtime without matching the public device-name filter.
         flags = [jdk / "javac", "-Xlint:all", "-Werror", "-en" "coding", "UTF-8", "--release", "11"]
         cp = os.pathsep.join(map(str, [android, *libs, folder / "annotations.jar"]))
         app_sources = sorted(ROOT.glob("*.java"))
+        if args.debug:
+            app_sources.extend(sorted((ROOT / "debug").glob("*.java")))
         sill_sources = []
         for tree in ("api", "ui", "settings", "transport", "shizuku"):
             sill_sources.extend(sorted((SILL / tree).rglob("*.java")))
-        run(*flags, "-classpath", cp, "-d", "classes", *app_sources, "IBar.java",
+        run(*flags, "-classpath", cp, "-d", "classes", *app_sources, "IBar.java", "Identity.java",
             "com/hezric/headphonebadge/R.java", "com/hezric/sill/R.java", *sill_sources)
         test_sources = sorted((ROOT / "test").glob("*.java"))
+        if args.debug:
+            test_sources.append(ROOT / "test/debug/FixtureChecks.java")
         run(*flags, "-classpath", f"classes{os.pathsep}{android}", "-d", "test", *test_sources)
+        if args.debug:
+            run(jdk / "java", "-ea", "-cp", os.pathsep.join(["test", "classes", str(android)]),
+                "com.hezric.headphonebadge.FixtureChecks")
         run(jdk / "java", "-ea", "-cp", "test", "Cases")
         run(jdk / "java", "-ea", "-cp", os.pathsep.join(["test", "classes", str(android)]),
             "com.hezric.headphonebadge.Shapes")
@@ -142,29 +201,23 @@ def main():
             "com.hezric.headphonebadge.BarChecks")
         run(jdk / "jar", "cf", "app.jar", "-C", "classes", ".")
         run(jdk / "java", "-Xmx1g", "-cp", tools / "lib/d8.jar", "com.android.tools.r8.D8",
-            "--min-api", "31", "--lib", android, "--output", "dex", "app.jar", *libs)
+            "--debug" if args.debug else "--release", "--min-api", "31", "--lib", android,
+            "--output", "dex", "app.jar", *libs)
         run(jdk / "jar", "uf", "unsigned.apk", "-C", "dex", "classes.dex")
         run(tools / "zipalign", "-f", "4", "unsigned.apk", "aligned.apk")
         apk = "aligned.apk"
-        if args.keystore:
-            signer = [jdk / "java", "-jar", tools / "lib/apksigner.jar"]
-            password = ["--ks-pass", "env:EARSHOT_STORE_PASS"] if os.getenv("EARSHOT_STORE_PASS") else []
-            run(*signer, "sign", "--v1-signing-enabled", "false", "--ks", args.keystore.resolve(),
-                *password, "--out", "signed.apk", apk)
-            apk = "signed.apk"
-            run(*signer, "verify", "--verbose", apk)
         run(tools / "zipalign", "-c", "4", apk)
         with ZipFile(Path(tmp) / apk) as archive:
             if any(name.endswith((".jar", ".class")) for name in archive.namelist()):
                 raise SystemExit("Unexpected JVM files in APK")
             dex = archive.read("classes.dex")
+            check_fixture(archive, args.debug)
             for source in test_sources:
                 if re.search(rb"L(?:[\w$]+/)*" + re.escape(bytes(source.stem, "utf8")) + rb"(?:\$[^;]*)?;", dex):
                     raise SystemExit(f"Test class in APK: {source.stem}")
         if b"android.permission.INTERNET" in run(tools / "aapt2", "dump", "permissions", apk,
                                                   capture_output=True).stdout:
             raise SystemExit("Unexpected INTERNET permission")
-        manifest = ElementTree.parse(ROOT / "AndroidManifest.xml").getroot()
         expected_code = manifest.get(ANDROID_NS + "versionCode")
         expected_name = manifest.get(ANDROID_NS + "versionName")
         badging = run(tools / "aapt2", "dump", "badging", apk, capture_output=True).stdout.decode(
@@ -173,7 +226,14 @@ def main():
         if (not match or match.group(1) != manifest.get("package")
                 or match.group(2) != expected_code or match.group(3) != expected_name):
             raise SystemExit("APK badging does not match AndroidManifest.xml")
-        output = ROOT / "dist" / ("Earshot.apk" if args.keystore else "Earshot-unsigned.apk")
+        if ("application-debuggable" in badging) != args.debug:
+            raise SystemExit("APK debuggable flag does not match build mode")
+        if args.debug:
+            report = Path(tmp) / "badging.txt"
+            report.write_text(badging, "utf-8")
+            subprocess.run([sys.executable, "-B", SILL / "tools/product_policy.py",
+                            "--debug-badging", report], cwd=ROOT, check=True)
+        output = ROOT / "dist" / ("Earshot-debug-unsigned.apk" if args.debug else "Earshot-unsigned.apk")
         output.parent.mkdir(exist_ok=True)
         shutil.copyfile(Path(tmp) / apk, output)
         print(f"APK: {match.group(1)} versionCode={match.group(2)} versionName={match.group(3)}")

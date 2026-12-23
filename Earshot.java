@@ -14,7 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class Earshot extends Application implements ServiceConnection {
-    static final int SERVICE_VERSION=6;
+    static final int SERVICE_VERSION=7;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Object barLock=new Object();
     private IBar bar;
@@ -40,6 +40,9 @@ public final class Earshot extends Application implements ServiceConnection {
             return thread;
         });
         shell=new ShizukuAccess(this,()->main.post(this::changed));
+        rikka.shizuku.Shizuku.addRequestPermissionResultListener((code,result)->{
+            if(code==Refresh.SHIZUKU_REQUEST && result==0) main.post(()->selectRoute(Badge.RIGHT));
+        });
         AudioManager audio=getSystemService(AudioManager.class);
         if(audio!=null) audio.registerAudioDeviceCallback(routeChanges,main);
     }
@@ -70,7 +73,7 @@ public final class Earshot extends Application implements ServiceConnection {
     void changed(){
         if(Looper.myLooper()!=Looper.getMainLooper()){main.post(this::changed);return;}
         if(refresh!=null) refresh.run();
-        else Badge.sync(this);
+        else Identity.devices(this).current();
     }
 
     ShellAccess.State shellState(){
@@ -98,24 +101,29 @@ public final class Earshot extends Application implements ServiceConnection {
         changed();
     }
 
-    Boolean enhancement() {
-        SharedPreferences prefs=getSharedPreferences("status",MODE_PRIVATE);
-        return prefs.contains("direct") ? prefs.getBoolean("direct",true) : null;
+    boolean notifications(){
+        NotificationManager manager=getSystemService(NotificationManager.class);
+        android.app.NotificationChannel channel=manager.getNotificationChannel("audio");
+        return manager.areNotificationsEnabled()
+                && (channel==null || channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
     }
 
-    void enableDirect(boolean enabled) {
-        getSharedPreferences("status",MODE_PRIVATE).edit().putBoolean("direct",enabled).apply();
+    int route(){
+        SharedPreferences prefs=getSharedPreferences("status",MODE_PRIVATE);
+        int legacy=prefs.contains("direct")?(prefs.getBoolean("direct",false)?Badge.RIGHT:Badge.LEFT):Badge.OFF;
+        return Badge.choose(Badge.OFF,prefs.getInt("route",legacy),notifications(),shellState()==ShellAccess.State.READY);
+    }
+
+    void selectRoute(int requested){
+        int choice=Badge.choose(route(),requested,notifications(),shellState()==ShellAccess.State.READY);
+        getSharedPreferences("status",MODE_PRIVATE).edit().putInt("route",choice).remove("direct").apply();
         changed();
     }
 
     boolean update(int icon,String description){
-        if(shell==null || shell.state()!=ShellAccess.State.READY) return false;
-        if(icon!=0 && Boolean.FALSE.equals(enhancement())){
-            update(0,"");
-            return false;
-        }
         SharedPreferences state=getSharedPreferences("status",MODE_PRIVATE);
-        if(icon==0 && !state.getBoolean("owned",false)) return false;
+        if(icon==0 && !state.getBoolean("owned",false)) return true;
+        if(shellState()!=ShellAccess.State.READY) return false;
         IBar service;
         synchronized(barLock){
             service=bar;
