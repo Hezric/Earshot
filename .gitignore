@@ -1,0 +1,14 @@
+/.agent-state/
+/.local-state/
+/dist/
+*.apk
+*.idsig
+*.jks
+*.p12
+*.keystore
+*.pem
+*.key
+.env*
+local.properties
+__pycache__/
+/test/*.tsv

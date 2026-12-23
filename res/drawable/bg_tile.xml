@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- Device form tile; primary container while that device is connected (view activated). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/tile_bg" />
+    <corners android:radius="12dp" />
+</shape>

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!-- Match the 39 px shade icon box at 420 dpi so SystemUI centers its shadow. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="13.33333dp"
+    android:height="14.857143dp"
+    android:viewportWidth="13.33333"
+    android:viewportHeight="14.857143">
+    <group android:translateY="-4.571428" android:translateX="-5.33333">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.829"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9.432,13.189C7.976,10.415 9.502,6.808 12.692,6.669C15.882,6.531 17.478,9.86 16.507,12.565L15.952,14.507" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.297,14.715A3.204,3.204 0 0,1 12.706,14.715A3.204,3.204 0 0,1 6.297,14.715Z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.048"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M15.952,14.645L15.466,16.726" />
+    </group>
+</vector>

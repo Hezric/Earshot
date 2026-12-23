@@ -1,0 +1,21 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/hero"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingBottom="8dp">
+    <ImageView android:id="@+id/badge"
+        android:layout_width="@dimen/hero_badge" android:layout_height="@dimen/hero_badge"
+        android:padding="@dimen/hero_padding" android:importantForAccessibility="no"
+        android:background="@drawable/badge_hero" android:src="@drawable/ic_app_audio" android:tint="@color/hero_fg" />
+    <TextView android:id="@+id/name" style="@style/Earshot.HeroTitle"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="20dp" android:text="@string/offline" />
+    <TextView android:id="@+id/kind" style="@style/Earshot.Status"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" />
+    <TextView android:id="@+id/hint" style="@style/Earshot.HeroHint"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="12dp" android:text="@string/hint" />
+</LinearLayout>

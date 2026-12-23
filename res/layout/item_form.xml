@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<!-- Picker row: form icon, label, native One UI radio at the end. Icon set at runtime. -->
+<CheckedTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/text1"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:checkMark="?android:attr/listChoiceIndicatorSingle"
+    android:drawablePadding="16dp"
+    android:drawableTint="@color/on_surface_variant"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:paddingStart="24dp"
+    android:paddingEnd="20dp"
+    android:textColor="@color/on_surface"
+    android:textSize="16sp" />
