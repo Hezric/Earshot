@@ -1,3 +1,4 @@
+<p align="center"><img src="docs/images/icon.svg" alt="Earshot" width="88"></p>
 <h1 align="center">Earshot</h1>
 <p align="center">A small sign of where the sound goes.</p>
 <p align="center">
@@ -7,45 +8,30 @@
 </p>
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-Earshot shows the kind of Bluetooth audio device connected to your phone. A glance at the status bar tells you whether your earbuds, headphones or car stereo are connected. Recognition and your choices stay on the phone. Earshot has no internet permission.
+You’ve put in your earbuds. Is your phone still connected to the car?
+
+**How Earshot differs from a standard Bluetooth indicator**
+
+A standard Bluetooth icon only tells you there’s a connection. Earshot shows **what’s connected** in the status bar, remembers your corrections and switches icons when you change devices.
+
+<p align="center"><img src="docs/images/status.en.png" width="840" alt="Earshot in light and dark mode, with Luna Buds recognized as earbuds and the status icon on the right in a two-column layout"></p>
 
 ## Install
 
-[Download the latest APK](https://github.com/Hezric/Earshot/releases/latest) for Android 12 or later. Check the APK against `SHA256SUMS` before installing. If Android reports a signing mismatch, keep your current installation and check the source.
-
-### Use with an agent
-
-Copy this request to an agent with access to your phone.
-
-```text
-Download the latest Earshot APK and SHA256SUMS from https://github.com/Hezric/Earshot/releases/latest. Verify the hash and confirm my Android device. Install with adb install -r and check adb shell pm path com.hezric.headphonebadge. Stop on a signature mismatch. Never uninstall or ask for a signing key.
-```
+On Android 12 or later, we recommend [Obtainium](https://github.com/ImranR98/Obtainium). Add `https://github.com/Hezric/Earshot` to install Earshot and enable automatic updates where supported. Or [download the latest APK](https://github.com/Hezric/Earshot/releases/latest).
 
 ## Use
 
-Allow Nearby devices and background use. Connect a Bluetooth audio device. Pick one of seven device types or choose Automatic. Tap a remembered device to edit it, or open the full list. On a narrow screen, the gear opens Settings.
+Allow **Nearby devices** to read device names. If updates lag, allow background use.
 
-Status bar icons start off. Choose Left for a silent notification or Right for a native icon on supported devices. Right requires [Shizuku](https://shizuku.rikka.app/) in ADB mode. See [compatibility and recovery](docs/features/badge.md).
+- **Device type** starts with **Automatic**. To correct a match, choose Earbuds, Over-ear, Open-ear, Neckband, Speaker, Car or Other audio.
+- **Remembered devices** shows as many entries as fit. Tap a device to change its icon or reset it to Automatic. **View all** opens the full list. Deleting an entry keeps the Bluetooth pairing.
+- **Status bar icon** starts **Off**. Choose **Left** for a silent notification, or **Right** for a native icon on [supported phones](docs/features/badge.md). Left needs notification access. Right needs [Shizuku](https://shizuku.rikka.app/) running in ADB mode and your permission.
 
-### Backup
+## Backup and privacy
 
-Use **Backup** to export your icon choices or restore them from a file. A backup includes Bluetooth addresses and the icons you chose. Keep it private. Importing replaces all manual choices. See [managed backups](docs/features/badge.md#managed-backups) for ADB instructions and limitations.
+Settings is on the right, or behind the top-right gear on narrow screens. Under **Backup**, export your manual icon choices or import a file to replace them. Keep the file private because it contains Bluetooth addresses.
 
-## Build from source
+Earshot recognizes devices on your phone and has no internet permission.
 
-Use a Git checkout with `vendor/sill` initialized (`git submodule update --init --recursive`), Python 3.11+, wget, JDK 17 (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) and platform-tools.
-
-```sh
-sdkmanager "platforms;android-35" "build-tools;35.0.1"
-python -B -m unittest
-python build.py --fetch
-python build.py --debug
-```
-
-Sign debug builds only with the Android debug key. GitHub Actions handles release signing. After the first download, `python build.py` runs the tests and builds an unsigned release APK offline. Use `python build.py --debug` for an unsigned debuggable APK. Bundled dependency licenses: [Shizuku API](assets/licenses/Shizuku-API.txt) and [Sill](assets/licenses/Sill.txt).
-
-## Release signing
-
-The [release workflow](.github/workflows/release.yml) checks a signed annotated `vX.Y.Z` tag against main and the manifest, then signs `Earshot-X.Y.Z.apk` and generates `SHA256SUMS`. It attests both files. Verify each with `gh attestation verify FILE --repo Hezric/Earshot`. Before publishing manually, download the workflow artifact, check the hash and compare the APK signer with the previous trusted certificate.
-
-Set four repository Actions secrets for signing. Use standard single-line Base64 of the raw PKCS12 bytes for `RELEASE_KEYSTORE_BASE64`, the store password for `RELEASE_KEYSTORE_PASSWORD`, the private key alias for `RELEASE_KEY_ALIAS` and its password for `RELEASE_KEY_PASSWORD`. Supply both passwords even when identical.
+[Contribute or build from source](CONTRIBUTING.md) · [MIT license](LICENSE)

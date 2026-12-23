@@ -1,5 +1,6 @@
 /.agent-state/
 /.local-state/
+/.config/truing/verdicts.json
 /dist/
 *.apk
 *.idsig

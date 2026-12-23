@@ -15,6 +15,9 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 
+PRIVATE_DEVICE = re.compile(r"opp[o]|enc[o]|free[4]", re.I)
+
+
 def require(ok, rule, detail):
     if not ok:
         raise SystemExit(f"{rule}: {detail}")
@@ -155,9 +158,35 @@ def documents(root, package, private):
             )
             tracked = subprocess.check_output(["git", "ls-files", ".local-state/"])
             require(ignored.returncode == 0 and not tracked, privacy, ".local-state/")
+    if not package and not private:
+        denied = [term.strip() for term in os.getenv("PRODUCT_PRIVATE_TERMS", "").splitlines()
+                  if term.strip()]
+        if os.name == "nt" and not os.getenv("CI"):
+            denied.append(Path.home().name)
+        patterns = [PRIVATE_DEVICE.pattern, r"(?<!\d)(?:10|192\.168)\.\d+\.\d+(?:\.\d+)?:\d+"]
+        patterns.extend(re.escape(term) for term in denied)
+        sensitive = re.compile("|".join(patterns), re.I)
+        for name in subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0"):
+            if not name:
+                continue
+            require(not sensitive.search(name), privacy, "tracked path")
+            path = root / name
+            if path.is_file():
+                data = path.read_bytes()
+                if b"\0" not in data:
+                    require(not sensitive.search(data.decode("utf8")), privacy, name)
     docs = {p: parse(p) for p in readmes}
     for i, p in enumerate(readmes):
         text, links = docs[p]
+        require(not re.search(
+            r"(?i)RELEASE_KEY(?:STORE)?_|release signing|发布签名|sdkmanager|"
+            r"build\.py|JAVA_HOME|ANDROID_HOME|github actions secrets|apksigner", text
+        ), "readme-user-facing", p)
+        locale = "en" if i == 0 else "zh-CN"
+        require(f"docs/images/status.{locale}.png" in text
+                and "docs/images/icon.svg" in text
+                and "https://github.com/ImranR98/Obtainium" in text,
+                "readme-product-assets", p)
         other = readmes[1 - i]
         require(
             any(

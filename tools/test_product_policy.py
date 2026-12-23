@@ -4,6 +4,19 @@ from unittest.mock import patch
 import product_policy as policy
 
 
+class PrivacyPolicy(TestCase):
+    def test_private_device_spellings(self):
+        family = "En" + "co"
+        brand = "Op" + "po"
+        model = "Free" + "4"
+        for name in (family, brand, model, family + "Free", family + model,
+                     brand + family, brand + " " + family + " " + model,
+                     "docs/" + family + "-" + model + ".png"):
+            with self.subTest(length=len(name)):
+                self.assertRegex(name.swapcase(), policy.PRIVATE_DEVICE)
+        self.assertNotRegex("Luna Buds", policy.PRIVATE_DEVICE)
+
+
 class BotPolicy(TestCase):
     def test_only_verified_bot_updates_can_use_long_titles(self):
         login = "dependabot[bot]"

@@ -1,3 +1,4 @@
+import hashlib
 import re
 import subprocess
 import tempfile
@@ -242,6 +243,20 @@ class ResourceTests(unittest.TestCase):
         status = subprocess.check_output(
             ["git", "status", "--porcelain"], cwd=ROOT / "vendor/sill", text=True)
         self.assertEqual(status, "")
+
+    def test_public_artwork(self):
+        from tools.launcher_icon import launcher_svg
+
+        images = ROOT / "docs/images"
+        self.assertEqual((images / "icon.svg").read_text("utf8"), launcher_svg(ROOT))
+        # Review both themes for private device names before accepting new captures.
+        approved = {
+            "en": "2fa54ff7dc527b04752aee54da0d3ab5e8cb62e4bce30f293025a6d0d54786be",
+            "zh-CN": "5f4294d5af3d04989d9ae590cbabf0b6fc365aee8d71f1c2f59fb4c50474e9b8",
+        }
+        for locale, digest in approved.items():
+            shot = (images / f"status.{locale}.png").read_bytes()
+            self.assertEqual(hashlib.sha256(shot).hexdigest(), digest, locale)
 
     def test_public_inputs(self):
         files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")

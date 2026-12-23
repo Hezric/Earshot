@@ -1,3 +1,4 @@
+<p align="center"><img src="docs/images/icon.svg" alt="Earshot" width="88"></p>
 <h1 align="center">耳畔 · Earshot</h1>
 <p align="center">耳机连上了，抬眼就知道。</p>
 <p align="center">
@@ -7,45 +8,30 @@
 </p>
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-耳畔在状态栏标出已连接的蓝牙音频设备类型。戴上耳机，或是坐进车里，瞥一眼就知道手机连上了什么。设备识别和图标偏好都留在手机上，应用没有联网权限。
+戴好耳机，正要按下播放，手机还连着车里的音响吗？
+
+**与 Android 自带的蓝牙面板相比，耳畔有什么不同？**
+
+用系统蓝牙面板查看连接对象，要先下拉再点开设备列表。耳畔把设备类型直接显示在状态栏里，耳机、音箱和汽车各有自己的图标。换设备，图标也跟着换。识别有误时，改一次就能记住。
+
+<p align="center"><img src="docs/images/status.zh-CN.png" width="840" alt="耳畔浅色与深色双栏界面，自动识别 Luna Buds 为真无线耳机，状态栏右侧显示耳塞图标"></p>
 
 ## 安装
 
-在 Android 12 或更新版本上[下载最新 APK](https://github.com/Hezric/Earshot/releases/latest)，对照 `SHA256SUMS` 核验后安装。若系统提示签名不一致，请保留已安装的版本并核对来源。
-
-### 交给智能体
-
-如果智能体能连接你的手机，可以把下面这段话发给它。
-
-```text
-从 https://github.com/Hezric/Earshot/releases/latest 下载最新耳畔 APK 和 SHA256SUMS。核对文件的 SHA-256 并确认目标手机，用 adb install -r 安装，再用 adb shell pm path com.hezric.headphonebadge 验证。签名不匹配时停止，保留原应用，不索取签名密钥。
-```
+支持 Android 12 及以上版本。推荐用 [Obtainium](https://github.com/ImranR98/Obtainium) 添加 `https://github.com/Hezric/Earshot`，安装耳畔，系统允许时还可开启自动更新。也可以[直接下载最新版 APK](https://github.com/Hezric/Earshot/releases/latest)。
 
 ## 使用
 
-允许访问附近设备和后台运行，再连接蓝牙音频设备。在主界面选择七种设备类型之一，或恢复自动识别。点按已记住的设备可单独修改，也可以查看全部设备。窄屏点右上角齿轮打开设置。
+允许访问「附近设备」，耳畔才能读取设备名称。如果图标更新不及时，可以在系统设置中解除后台运行限制。
 
-状态栏图标默认关闭。选择左侧时使用静默通知，选择右侧时在支持的设备上使用原生图标，需要以 ADB 模式启动 [Shizuku](https://shizuku.rikka.app/) 并授权。详见[兼容性与恢复](docs/features/badge.md)。
+- **设备类型**首选「自动识别」。识别有误时，可手动选择真无线、头戴式、开放式、颈挂式、音箱、车载或其他音频。
+- **已记住的设备**会随屏幕空间调整显示条数。点按设备可更换图标，或点「重置」恢复自动识别。点「查看全部」管理完整列表。删除记录会保留系统蓝牙配对。
+- **状态栏图标**默认「关闭」。选「左侧」需允许通知，图标通过静默通知显示。选「右侧」可在[支持的机型](docs/features/badge.md)上显示原生图标，需以 ADB 模式启动 [Shizuku](https://shizuku.rikka.app/) 并授权。
 
-### 备份
+## 备份与隐私
 
-在「配置备份」中可以备份或恢复手动选择的图标。备份文件里有蓝牙设备地址，请妥善保管。导入后，原有的手动选择会全部替换。使用 ADB 时，请先看[操作说明和限制](docs/features/badge.md#managed-backups)。
+宽屏下，设置就在右栏。窄屏下，点右上角的齿轮打开设置。在「配置备份」中可导出手动选择的图标，导入时会替换全部手动选择。文件含蓝牙地址，请妥善保管。
 
-## 从源码构建
+耳畔在手机上识别设备，没有联网权限。
 
-准备已初始化 `vendor/sill` 的 Git 工作副本（`git submodule update --init --recursive`）、Python 3.11+、wget、JDK 17（`JAVA_HOME`）、Android SDK（`ANDROID_HOME`）及平台工具。
-
-```sh
-sdkmanager "platforms;android-35" "build-tools;35.0.1"
-python -B -m unittest
-python build.py --fetch
-python build.py --debug
-```
-
-调试版仅用 Android 调试密钥签名。正式版由 GitHub Actions 签名。首次下载依赖后，运行 `python build.py` 即可离线测试并生成未签名发布版 APK。运行 `python build.py --debug` 可生成未签名调试版 APK。随包依赖许可见 [Shizuku API](assets/licenses/Shizuku-API.txt) 与 [Sill](assets/licenses/Sill.txt)。
-
-## 发布签名
-
-[发布工作流](.github/workflows/release.yml) 核对带签名的附注标签 `vX.Y.Z`、主分支历史和清单版本，再签署 `Earshot-X.Y.Z.apk` 并生成 `SHA256SUMS`。两个文件均附有构建溯源证明，可逐个用 `gh attestation verify FILE --repo Hezric/Earshot` 核验。手动发布前，下载工作流产物，核对摘要，确认 APK 签名证书与上次可信版本一致。
-
-在仓库的 Actions Secrets 中设置四项。将 PKCS12 原始字节按标准 Base64 编成单行，填入 `RELEASE_KEYSTORE_BASE64`。库口令填入 `RELEASE_KEYSTORE_PASSWORD`，私钥别名填入 `RELEASE_KEY_ALIAS`，私钥口令填入 `RELEASE_KEY_PASSWORD`。即使口令相同也要分别填写。
+[参与贡献或从源码构建](CONTRIBUTING.md) · [MIT 许可证](LICENSE)
