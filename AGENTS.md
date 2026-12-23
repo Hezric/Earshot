@@ -1,10 +1,11 @@
+<!-- hezric-kit: rev=3 -->
 # Scope
 
 Earshot is a public Android product. Keep the package identity stable and all device recognition offline.
 
 ## Authorities
 
-Start with [README.md](README.md). Before changing Bluetooth detection, permissions, status icons or recovery, read the [badge contract](docs/features/badge.md). Before changing packaging, read [the build instructions](README.md#build-and-install) and [release rules](#release). GitHub Issues is the tracker described below.
+Start with [README.md](README.md). Before changing Bluetooth detection, permissions, status icons or recovery, read the [badge contract](docs/features/badge.md). Before changing packaging, read [the build instructions](README.md#build-from-source) and [release rules](#release). GitHub Issues is the tracker described below.
 
 ## Verification
 
@@ -16,7 +17,7 @@ Update the badge contract and its tests together. Use synthetic names in fixture
 
 ## Public collaboration
 
-Public source, issues, PRs, commits, and documentation are English; `README_zh-Hans.md` is the synchronized Chinese version of authoritative `README.md`, phrased natively rather than translated literally. The README and the GitHub About description keep a literary, humane voice; commands, options, and facts stay exact.
+Public source, issues, PRs, commits, and documentation are English; `README.zh-CN.md` is the synchronized Chinese version of authoritative `README.md`, phrased natively rather than translated literally. The README and the GitHub About description keep a literary, humane voice; commands, options, and facts stay exact.
 
 ### Delivery and tracker
 
@@ -45,4 +46,4 @@ For a bounded task, resolve its delivery issues and PRs without sweeping unrelat
 
 Release only when the user explicitly asks. Mention the `Release due` issue when present. The reminder opens or updates one issue for a security fix (`fix(security):`), breaking change, five unreleased feat/fix/perf changes, or at least one such change after 30 days. It never releases automatically.
 
-Use git-cliff with `cliff.toml` to determine the next SemVer and generate `CHANGELOG.md` from the meaningful change commits. A change released immediately includes its version bump and changelog in the same PR, with a descriptive squash title such as `fix(tray): show status-only tooltip`. A release without an accompanying change uses its own `chore(release): vX.Y.Z` PR containing only changelog, version fields in `AndroidManifest.xml`, and lockfile version fields. After the tested squash merge, verify the commit and that every version field declared in the release workflow matches, then create and verify a signed annotated `vX.Y.Z` tag on that commit and push it. The release workflow tests, builds an unsigned APK and SHA256, and publishes notes from that version's changelog section. Verify the Release and downloaded checksums. Protected `v*` tags are immutable; fix a bad release with a new version.
+Use git-cliff with `cliff.toml` to determine the next SemVer and generate `CHANGELOG.md` from the meaningful change commits. A change released immediately includes its version bump and changelog in the same PR, with a descriptive squash title such as `fix(tray): show status-only tooltip`. A release without an accompanying change uses its own `chore(release): vX.Y.Z` PR containing only changelog, version fields in `AndroidManifest.xml`, and lockfile version fields. After the tested squash merge, verify the commit and that every version field declared in the release workflow matches, then create and verify a signed annotated `vX.Y.Z` tag on that commit and push it. The [release workflow](.github/workflows/release.yml) verifies the tag and builds an unsigned APK. Wait for it to pass. Increment versionCode in the version PR. On the tagged checkout, use the original local signing key as described in the README. Verify the APK signature against the previous trusted certificate, rename it to `Earshot-X.Y.Z.apk` and generate `SHA256SUMS` for that filename. Publish both with `gh release create vX.Y.Z --verify-tag` and notes from that changelog section. Download the assets again and verify their hashes and signature. Protected `v*` tags are immutable; fix a bad release with a new version.
