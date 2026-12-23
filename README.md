@@ -23,13 +23,13 @@ Download the latest Earshot APK and SHA256SUMS from https://github.com/Hezric/Ea
 
 ## Use
 
-Allow Nearby devices, notifications and background use. Connect a Bluetooth audio device. Tap a paired device to pick one of seven icons or return to automatic recognition.
+Allow Nearby devices, notifications and background use. Connect a Bluetooth audio device. Pick a common icon on the main screen. Open Settings on a narrow screen to see remembered devices. Tap a paired device to pick one of seven icons or return to automatic recognition.
 
-On supported One UI devices, start [Shizuku](https://shizuku.rikka.app/) in ADB mode and grant Earshot access for a direct status icon. Otherwise a silent notification carries the icon. See [compatibility and recovery](docs/features/badge.md).
+On supported One UI devices, start [Shizuku](https://shizuku.rikka.app/) in ADB mode and grant Earshot access to enable the right-hand status icon. Turn off enhancement to return to the notification. A silent notification also carries the icon when the direct slot is unavailable. See [compatibility and recovery](docs/features/badge.md).
 
 ### Backup
 
-In **Settings**, export your icon choices or restore them from a file. A backup includes Bluetooth addresses and the icons you chose. Keep it private. Importing replaces all manual choices. See [managed backups](docs/features/badge.md#managed-backups) for ADB instructions and limitations.
+Use **Backup** to export your icon choices or restore them from a file. A backup includes Bluetooth addresses and the icons you chose. Keep it private. Importing replaces all manual choices. See [managed backups](docs/features/badge.md#managed-backups) for ADB instructions and limitations.
 
 ## Build from source
 

@@ -190,10 +190,4 @@ final class Forms {
         if(Badge.earbuds(model,cod))return "tws";
         return model.toLowerCase(java.util.Locale.ROOT).matches(".*(airpods max|wh-|headphone|studio|quietcomfort|qc|momentum).*")?"overear":"generic";
     }
-
-    /** Manual choice wins over automatic detection. */
-    static String resolve(Context c,String address,String model,int cod){
-        String m=manual(c,address);
-        return m!=null?m:auto(c,model,cod);
-    }
 }
