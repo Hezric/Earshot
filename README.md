@@ -43,3 +43,9 @@ adb install -r dist/Earshot.apk
 ```
 
 Enter the password at the prompt. After the first download, `python build.py` runs the tests and builds an unsigned APK offline. Bundled dependency licenses: [Shizuku API](assets/licenses/Shizuku-API.txt) and [Sill](assets/licenses/Sill.txt).
+
+## Release signing
+
+The [release workflow](.github/workflows/release.yml) checks a signed annotated `vX.Y.Z` tag against main and the manifest, then signs `Earshot-X.Y.Z.apk` and generates `SHA256SUMS`. It attests both files. Verify each with `gh attestation verify FILE --repo Hezric/Earshot`. Before publishing manually, download the workflow artifact, check the hash and compare the APK signer with the previous trusted certificate.
+
+Set four repository Actions secrets for signing. Use standard single-line Base64 of the raw PKCS12 bytes for `RELEASE_KEYSTORE_BASE64`, the store password for `RELEASE_KEYSTORE_PASSWORD`, the private key alias for `RELEASE_KEY_ALIAS` and its password for `RELEASE_KEY_PASSWORD`. Supply both passwords even when identical.
