@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "name": "Earshot",
+  "system_image": "system-images;android-35;google_apis;x86_64",
+  "display": {
+    "width": 2040, "height": 2520, "density": 480,
+    "fold_width": 1080, "fold_height": 2520
+  },
+  "resources": {
+    "min_cores": 2, "max_cores": 8,
+    "min_ram_mb": 3072, "max_ram_mb": 8192, "disk_gb": 8
+  },
+  "gpu": "hardware-required",
+  "provisions": [{
+    "package": "moe.shizuku.privileged.api",
+    "url": "https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk",
+    "sha256": "6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f"
+  }],
+  "settings": {"night": "no", "font_scale": 1.0, "animator_duration_scale": 0}
+}

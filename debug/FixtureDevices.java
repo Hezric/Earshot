@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /** Synthetic rows never touch Bluetooth, manual choices or connection history. */
 public final class FixtureDevices extends Devices {
@@ -66,6 +68,27 @@ public final class FixtureDevices extends Devices {
     @Override boolean choose(String address,String choice,boolean forget){
         prefs.edit().putString(address,choice).putBoolean("hidden:"+address,forget).apply();
         return true;
+    }
+
+    static Map<String,String> savedChoices(Map<String,?> entries){
+        Map<String,Object> choices=new TreeMap<>();
+        for(Map.Entry<String,?> row:entries.entrySet()){
+            if(Forms.validAddress(row.getKey())) choices.put(row.getKey(),row.getValue());
+        }
+        return EarshotSettings.choices(choices);
+    }
+
+    @Override Map<String,String> choices(){
+        return savedChoices(prefs.getAll());
+    }
+
+    @Override void replaceChoices(Map<String,String> values){
+        SharedPreferences.Editor editor=prefs.edit();
+        for(String address:choices().keySet()) editor.remove(address);
+        for(Map.Entry<String,String> row:values.entrySet()){
+            editor.putString(row.getKey(),row.getValue()).remove("hidden:"+row.getKey());
+        }
+        editor.apply();
     }
 
     public static final class Receiver extends BroadcastReceiver {

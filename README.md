@@ -30,7 +30,7 @@ Allow **Nearby devices** to read device names. If updates lag, allow background 
 
 ## Backup and privacy
 
-Settings is on the right, or behind the top-right gear on narrow screens. Under **Backup**, export your manual icon choices or import a file to replace them. Keep the file private because it contains Bluetooth addresses.
+Settings is on the right, or behind the top-right gear on narrow screens. Tap **About** at the bottom of the main screen to see the version and GitHub link. Under **Backup**, export your manual icon choices or import a file to replace them. Keep the file private because it contains Bluetooth addresses.
 
 Earshot recognizes devices on your phone and has no internet permission.
 

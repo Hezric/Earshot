@@ -38,6 +38,23 @@ python build.py --debug
 
 Sign debug builds only with the Android debug key. GitHub Actions handles release signing. After the first download, `python build.py` runs the tests and builds an unsigned release APK offline. Use `python build.py --debug` for an unsigned debuggable APK. Bundled dependency licenses: [Shizuku API](assets/licenses/Shizuku-API.txt) and [Sill](assets/licenses/Sill.txt).
 
+## Foldable emulator
+
+Validate the [Earshot profile](qa/emulator.json) offline, then start a headless
+emulator with a signed debug APK. Set `ANDROID_HOME` to your SDK directory.
+
+```sh
+python vendor/sill/tools/emulator.py validate qa/emulator.json --design-md vendor/sill/DESIGN.md
+python vendor/sill/tools/emulator.py up qa/emulator.json --cores 4 --memory 4096 --port 5556 --apk Earshot-qa.apk --json
+python vendor/sill/tools/emulator.py status qa/emulator.json --json
+python vendor/sill/tools/emulator.py down qa/emulator.json
+```
+
+The 360dp cover and 680dp inner display require hardware graphics. The
+[launcher](vendor/sill/docs/emulator.md) verifies the Shizuku download and
+starts its shell service. Choose **Right** in Earshot and grant access in
+Shizuku to test the native icon.
+
 ## Release signing
 
 The [release workflow](.github/workflows/release.yml) checks a signed annotated `vX.Y.Z` tag against main and the manifest, then signs `Earshot-X.Y.Z.apk` and generates `SHA256SUMS`. It attests both files. Verify each with `gh attestation verify FILE --repo Hezric/Earshot`. Before publishing manually, download the workflow artifact, check the hash and compare the APK signer with the previous trusted certificate.

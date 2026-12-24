@@ -165,9 +165,11 @@ def main():
             run(tools / "aapt2", "compile", "--dir", ROOT / "debug/res", "-o", "debug-compiled.zip")
         ElementTree.register_namespace("android", ANDROID_NS[1:-1])
         ElementTree.ElementTree(manifest).write(Path(tmp) / "AndroidManifest.xml", "utf-8")
+        expected_name = manifest.get(ANDROID_NS + "versionName")
         source = "FixtureDevices.open(context)" if args.debug else "new Devices(context)"
         (Path(tmp) / "Identity.java").write_text(
             f'package {namespace}; final class Identity {{ static final String ID = "{app_id}"; '
+            f'static final String VERSION = "{expected_name}"; '
             f'static Devices devices(android.content.Context context) {{ return {source}; }} }}',
             "utf-8")
         run(tools / "aapt2", "link", *(["--debug-mode"] if args.debug else []), "-I", android,
@@ -219,7 +221,6 @@ def main():
                                                   capture_output=True).stdout:
             raise SystemExit("Unexpected INTERNET permission")
         expected_code = manifest.get(ANDROID_NS + "versionCode")
-        expected_name = manifest.get(ANDROID_NS + "versionName")
         badging = run(tools / "aapt2", "dump", "badging", apk, capture_output=True).stdout.decode(
             "utf-8", "replace")
         match = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'", badging)

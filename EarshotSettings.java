@@ -1,6 +1,5 @@
 package com.hezric.headphonebadge;
 import android.content.Context;
-import android.content.SharedPreferences;
 import com.hezric.sill.Settings;
 import java.io.IOException;
 import java.util.Iterator;
@@ -29,7 +28,7 @@ final class EarshotSettings implements Settings {
     @Override public JSONObject snapshot()throws IOException{
         try{
             JSONObject devices=new JSONObject();
-            for(Map.Entry<String,String> row:Forms.all(context).entrySet())
+            for(Map.Entry<String,String> row:Identity.devices(context).choices().entrySet())
                 devices.put(row.getKey(),row.getValue());
             JSONObject values=new JSONObject();
             values.put("devices",devices);
@@ -55,10 +54,7 @@ final class EarshotSettings implements Settings {
         try{
             JSONObject devices=validated.getJSONObject("devices");
             TreeMap<String,String> values=choices(entries(devices));
-            Forms.replace(context,values);
-            SharedPreferences.Editor hidden=Badge.history(context).edit();
-            for(String address:values.keySet()) hidden.remove("hidden:"+address);
-            hidden.apply();
+            Identity.devices(context).replaceChoices(values);
             Earshot.notifyChanged(context);
         }catch(JSONException|IllegalArgumentException e){
             throw new IOException("Invalid settings document",e);

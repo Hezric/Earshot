@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
-SILL_COMMIT = "f8f1976cd86c5c3b6ef218465bf7354e6462b21a"
+SILL_COMMIT = "f054ed213dd9eadc60a5fdc657a1b10c5be968dc"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
@@ -106,8 +106,8 @@ class ResourceTests(unittest.TestCase):
             status = ui.split("void buildStatus(){")[1].split("void chooseRoute")[0]
             self.assertFalse("icon_detail" in ui)
             self.assertTrue("screen.settingsAction(header,getString(R.string.section_settings),settingsHeading)" in ui)
-            self.assertLess(ui.index("buildStatus();"), ui.index("column.addView(settingsHeading"))
-            self.assertLess(ui.index("column.addView(settingsHeading"), ui.index("Expressive.backup("))
+            self.assertLess(ui.index("buildStatus();"), ui.index("screen.pinFooter()"))
+            self.assertLess(ui.index("column.addView(settingsHeading"), ui.index("Expressive.footer("))
             self.assertNotRegex(status, r"setting\(|segments\(|setBackground|addIssue|setVisibility")
             self.assertEqual(status.count("Expressive.tile("), 1)
             self.assertEqual(re.findall(r"R.drawable.ic_route_(\w+)", status), ["off", "left", "right"])
@@ -122,6 +122,10 @@ class ResourceTests(unittest.TestCase):
             badge = (ROOT / "Badge.java").read_text("utf8")
             self.assertRegex(badge, r"route==RIGHT\)\{\s*manager.cancel")
             self.assertLess(badge.index("route==OFF"), badge.index("manager.notify"))
+        with self.subTest("offline About and Shizuku guidance"):
+            self.assertIn('"https://github.com/Hezric/Earshot"', ui)
+            self.assertIn("Identity.VERSION", ui)
+            self.assertNotIn("Toast.makeText(this,R.string.shizuku_unavailable", ui)
         with self.subTest("automatic first"):
             labels = re.findall(r"R.string.(\w+)", ui.split("int[] labels={")[1].split("};")[0])
             self.assertEqual(labels, "standard buds cans open band speaker car form_generic".split())
@@ -134,8 +138,11 @@ class ResourceTests(unittest.TestCase):
             self.assertTrue("previous.draw(canvas)" in art and "icon.setAlpha" in art)
         with self.subTest("current badge"):
             self.assertIn("stamp.setBackground", ui)
-            self.assertIn("stamp.setGravity(Gravity.CENTER)", ui)
-            self.assertIn("stamp.setMinWidth(", ui)
+            self.assertIn("all.setGravity(Gravity.END|Gravity.CENTER_VERTICAL)", ui)
+            self.assertNotIn("stamp.setMinWidth(", ui)
+            self.assertIn("status.setVisibility(current==null?View.GONE:View.VISIBLE)", ui)
+            self.assertIn("R.mipmap.ic_launcher", ui)
+            self.assertIn("coverFooter.addView(about", ui)
             self.assertIn("sill_on_tonal", ui.split("TextView stamp=", 1)[1].split("row.addView(stamp)", 1)[0])
         with self.subTest("preview reserves measured space"):
             self.assertNotIn("wide?5:2", ui)
@@ -223,7 +230,8 @@ class ResourceTests(unittest.TestCase):
         self.assertIn("NativeComponents", app_java["Refresh.java"])
         self.assertIn("ShizukuAccess", app_java["Earshot.java"])
         self.assertIn("JsonCodec", app_java["Earshot.java"])
-        for component in ("AdaptiveScreen", "screen.openPanel", "Expressive.tile", "Expressive.backup"):
+        for component in ("AdaptiveScreen", "screen.openPanel", "Expressive.tile", "Expressive.footer",
+                          "Expressive.aboutSheet", "Expressive.shizukuNotice"):
             self.assertIn(component, app_java["Refresh.java"])
         self.assertIn("getAudioDevicesForAttributes", app_java["Badge.java"])
         self.assertIn("slotOwner", app_java["Bar.java"])

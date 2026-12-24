@@ -29,11 +29,13 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
     private final NativeComponents ui=new NativeComponents();
     private Earshot app;
     private AdaptiveScreen screen;
-    private LinearLayout column;
+    private LinearLayout column,coverFooter;
     private DeviceArt art;
     private TextView status,title,hint,settingsHeading;
+    private View footerGap;
     private Dialog panel;
     private LinearLayout allRows,preview;
+    private ScrollView deviceScroll;
     private int previewSpace=-1,previewWidth;
     private Badge.Output current;
     private Devices devices;
@@ -51,11 +53,22 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         app=(Earshot)getApplication();
         // Target 35 enforces edge-to-edge; keep the shell edge-to-edge on Android 12–14 too.
         getWindow().setDecorFitsSystemWindows(false);
-        FrameLayout root=new FrameLayout(this);
+        LinearLayout root=new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(color(com.hezric.sill.R.color.sill_page));
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            return WindowInsets.CONSUMED;
+        });
         setContentView(root);
         screen=new AdaptiveScreen(root,getString(R.string.section_settings),getString(R.string.close));
+        screen.setLayoutParams(new LinearLayout.LayoutParams(-1,0,1));
+        coverFooter=new LinearLayout(this);
+        coverFooter.setPadding(dp(16),dp(6),dp(16),dp(16));
+        root.addView(coverFooter,-1,-2);
         column=screen.settings;
-        column.setPadding(dp(16),0,dp(16),dp(12));
+        column.setPadding(dp(16),0,dp(16),0);
         wide=getResources().getConfiguration().screenWidthDp>=600;
         screen.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(wide!=screen.isSplit()){
@@ -134,33 +147,38 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         screen.stage.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         ((LinearLayout.LayoutParams)screen.stage.getLayoutParams()).weight=0;
         screen.primary.setPadding(dp(16),dp(wide?4:10),dp(16),dp(6));
-        art.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(wide?290:236)));
+        art.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(wide?290:212)));
         art.bind(current==null?Contour.OFF:Forms.index(current.form));
         ((LinearLayout.LayoutParams)status.getLayoutParams()).topMargin=dp(wide?24:10);
-        status.setTextColor(color(current==null?com.hezric.sill.R.color.sill_ink_variant:
-                com.hezric.sill.R.color.sill_on_secondary_container));
-        status.setSelected(current!=null);
-        status.setText(current==null?R.string.offline:R.string.connected);
-        android.graphics.drawable.Drawable dot=getDrawable(com.hezric.sill.R.drawable.sill_dot).mutate();
-        dot.setTint(color(current==null?com.hezric.sill.R.color.sill_ink_variant:com.hezric.sill.R.color.sill_primary));
-        status.setCompoundDrawablesRelativeWithIntrinsicBounds(dot,null,null,null);
+        status.setVisibility(current==null?View.GONE:View.VISIBLE);
         title.setText(current==null?getString(R.string.waiting):current.title);
         hint.setText(current==null?R.string.hint:Badge.hint(current.route,current.visible));
         buildIcons(current);
         buildAccess();
         buildDevices(current);
         buildStatus();
+        screen.pinFooter();
+        footerGap=column.getChildAt(column.getChildCount()-1);
         column.addView(settingsHeading,-1,-2);
-        LinearLayout backup=Expressive.backup(column,getString(R.string.backup_title),getString(R.string.import_action),
+        LinearLayout footer=Expressive.footer(column,getString(R.string.backup_title),getString(R.string.import_action),
                 ()->launchTransfer(false),getString(R.string.export_action),()->
                 new AlertDialog.Builder(this).setMessage(R.string.backup_detail)
                     .setPositiveButton(R.string.export_action,(d,w)->launchTransfer(true))
-                    .setNegativeButton(android.R.string.cancel,null).show());
-        backup.setMinimumHeight(dp(58));
-        backup.setPadding(dp(13),0,dp(3),0);
-        ((LinearLayout.LayoutParams)backup.getLayoutParams()).topMargin=wide?0:dp(6);
-        Expressive.groupSurface(backup,true,true);
-        if(!wide) ((GradientDrawable)backup.getBackground()).setColor(color(com.hezric.sill.R.color.sill_high));
+                    .setNegativeButton(android.R.string.cancel,null).show(),
+                getString(R.string.about),Identity.VERSION,()->Expressive.aboutSheet(this,getString(R.string.app),
+                    Identity.VERSION,getString(R.string.about_detail),R.mipmap.ic_launcher,
+                    "https://github.com/Hezric/Earshot",
+                    getString(R.string.close),getString(R.string.no_browser)));
+        coverFooter.removeAllViews();
+        coverFooter.setVisibility(wide?View.GONE:View.VISIBLE);
+        if(!wide){
+            // Split Sill's two-row group across the settings sheet and the fixed footer.
+            View about=footer.getChildAt(1);
+            footer.removeView(about);
+            Expressive.groupSurface(footer.getChildAt(0),true,true);
+            Expressive.groupSurface(about,true,true);
+            coverFooter.addView(about,-1,-2);
+        }
     }
 
     void buildHero(){
@@ -190,6 +208,12 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         status.setTextSize(12);
         status.setPadding(dp(9),dp(4),dp(9),dp(4));
         status.setLayoutParams(tag);
+        status.setTextColor(color(com.hezric.sill.R.color.sill_on_secondary_container));
+        status.setSelected(true);
+        status.setText(R.string.connected);
+        android.graphics.drawable.Drawable dot=getDrawable(com.hezric.sill.R.drawable.sill_dot).mutate();
+        dot.setTint(color(com.hezric.sill.R.color.sill_primary));
+        status.setCompoundDrawablesRelativeWithIntrinsicBounds(dot,null,null,null);
         title=Expressive.title(hero,"");
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
@@ -334,8 +358,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
                     .putExtra(Settings.EXTRA_APP_PACKAGE,getPackageName()),NOTIFICATIONS);
         }else if(route==Badge.RIGHT && app.shellState()!=ShellAccess.State.READY){
             render();
-            if(app.shellState()==ShellAccess.State.DENIED) app.requestShizukuPermission(SHIZUKU_REQUEST);
-            else openShizuku();
+            showShizukuNotice();
         }else app.selectRoute(route);
     }
 
@@ -353,6 +376,8 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         if(!remembered.isEmpty()){
             Button all=ui.link(line,getString(R.string.all,remembered.size()));
             all.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));
+            line.setPaddingRelative(dp(4),0,dp(12),0);
+            all.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
             all.setTextSize(13);
             all.setTextColor(color(com.hezric.sill.R.color.sill_primary));
             all.setLetterSpacing(0);
@@ -360,9 +385,21 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         }
         preview=new LinearLayout(this);
         preview.setOrientation(LinearLayout.VERTICAL);
-        addPlain(screen.primary,preview,0);
+        if(wide||remembered.isEmpty()){
+            deviceScroll=null;
+            addPlain(screen.primary,preview,0);
+            if(remembered.isEmpty()) rows(preview,0);
+        }else{
+            deviceScroll=new ScrollView(this);
+            deviceScroll.addView(preview,-1,-2);
+            deviceScroll.setVerticalScrollBarEnabled(false);
+            Expressive.groupSurface(deviceScroll,true,true);
+            deviceScroll.getBackground().setAlpha(0);
+            deviceScroll.setClipToOutline(true);
+            addPlain(screen.primary,deviceScroll,0);
+            rows(preview,remembered.size());
+        }
         previewSpace=-1;
-        if(remembered.isEmpty()) rows(preview,0);
         if(allRows!=null && panel!=null && panel.isShowing()){
             allRows.removeAllViews();
             rows(allRows,remembered.size());
@@ -380,12 +417,25 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
     // Decide before drawing, once both the stage and the settings have real, localized heights.
     boolean fitPreview(){
         if(preview==null || remembered.isEmpty() || preview.getWidth()==0 || wide!=screen.isSplit()) return true;
-        int space=Math.max(0,screen.getHeight()-screen.getPaddingTop()-screen.getPaddingBottom()
+        // The weighted footer gap can yield its extra height to complete device rows.
+        int extra=wide?Math.max(0,footerGap.getMeasuredHeight()-footerGap.getLayoutParams().height):0;
+        int space=Math.max(0,screen.getHeight()+extra-screen.getPaddingTop()-screen.getPaddingBottom()
                 -(wide?column.getMeasuredHeight():screen.stage.getMeasuredHeight())
-                -screen.primary.getMeasuredHeight()+preview.getMeasuredHeight());
+                -screen.primary.getMeasuredHeight()+(wide?preview:deviceScroll).getMeasuredHeight());
         if(space==previewSpace && previewWidth==preview.getWidth()) return true;
         previewSpace=space;
         previewWidth=preview.getWidth();
+        if(!wide){
+            int height=0;
+            for(int i=0;i<preview.getChildCount();i++){
+                int bottom=preview.getChildAt(i).getBottom();
+                if(bottom>space) break;
+                height=bottom;
+            }
+            deviceScroll.getLayoutParams().height=height;
+            deviceScroll.requestLayout();
+            return false;
+        }
         int width=View.MeasureSpec.makeMeasureSpec(previewWidth,View.MeasureSpec.EXACTLY);
         int gap=dp(3);
         int[] heights=new int[remembered.size()];
@@ -428,7 +478,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
     LinearLayout panelBody(){
         LinearLayout body=new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16),0,dp(16),dp(24));
+        body.setPadding(dp(16),0,dp(16),0);
         return body;
     }
 
@@ -455,7 +505,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(wide?56:62));
+        row.setMinimumHeight(dp(56));
         row.setPadding(dp(12),dp(6),dp(12),dp(6));
         TypedValue background=new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground,background,true);
@@ -494,9 +544,6 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
             TextView stamp=label(value,12,connected?com.hezric.sill.R.color.sill_on_tonal:
                     com.hezric.sill.R.color.sill_ink_variant,connected);
             stamp.setFontFeatureSettings("tnum");
-            stamp.setGravity(Gravity.CENTER);
-            stamp.setMinWidth((int)Math.ceil(Math.max(stamp.getPaint().measureText("00-00"),
-                    stamp.getPaint().measureText(getString(R.string.current)))+dp(12)));
             if(connected){
                 GradientDrawable capsule=new GradientDrawable();
                 capsule.setColor(color(com.hezric.sill.R.color.sill_tonal));
@@ -573,7 +620,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
                 if(export) transfer.write(this,uri);
                 else{
                     transfer.read(this,uri);
-                    count=Forms.all(this).size();
+                    count=Identity.devices(this).choices().size();
                 }
                 ok=true;
             }catch(IOException|JSONException|RuntimeException e){
@@ -582,10 +629,11 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
             boolean success=ok;
             int imported=count;
             runOnUiThread(()->{
-                if(isDestroyed()) return;
+                if(isDestroyed()||isFinishing()) return;
                 if(!success){
-                    Toast.makeText(this,export?R.string.export_failed:R.string.import_failed,
-                            Toast.LENGTH_SHORT).show();
+                    if(export) Toast.makeText(this,R.string.export_failed,Toast.LENGTH_SHORT).show();
+                    else new AlertDialog.Builder(this).setTitle(R.string.import_failed)
+                            .setMessage(R.string.import_failed_detail).setPositiveButton(R.string.close,null).show();
                     return;
                 }
                 if(export) Toast.makeText(this,R.string.export_done,Toast.LENGTH_SHORT).show();
@@ -596,10 +644,16 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         });
     }
 
-    void openShizuku(){
+    void showShizukuNotice(){
+        String close=getString(R.string.close);
+        if(app.shellState()==ShellAccess.State.DENIED){
+            Expressive.shizukuNotice(this,getString(R.string.shizuku_permission),getString(R.string.shizuku_detail),
+                    close,getString(R.string.request_access),()->app.requestShizukuPermission(SHIZUKU_REQUEST));
+            return;
+        }
         Intent start=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");
-        if(start!=null) startActivity(start);
-        else Toast.makeText(this,R.string.shizuku_unavailable,Toast.LENGTH_LONG).show();
+        Expressive.shizukuNotice(this,getString(R.string.shizuku_unavailable),getString(R.string.shizuku_setup),
+                close,start==null?null:getString(R.string.open_shizuku),start==null?null:()->startActivity(start));
     }
 
     void openAppDetails(){

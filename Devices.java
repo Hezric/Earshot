@@ -5,6 +5,8 @@ import android.bluetooth.*;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import java.io.IOException;
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -35,6 +37,17 @@ class Devices {
         if(!Forms.choose(context,address,choice)) return false;
         if(forget) Badge.history(context).edit().remove(address).putBoolean("hidden:"+address,true).apply();
         return true;
+    }
+
+    Map<String,String> choices()throws IOException{
+        return Forms.all(context);
+    }
+
+    void replaceChoices(Map<String,String> values)throws IOException{
+        Forms.replace(context,values);
+        SharedPreferences.Editor hidden=Badge.history(context).edit();
+        for(String address:values.keySet()) hidden.remove("hidden:"+address);
+        hidden.apply();
     }
 
     static boolean pairedVisible(int major,boolean hasClass,String manual,boolean hidden){
