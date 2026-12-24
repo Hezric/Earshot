@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
  *  IDS are the stable contract for stored overrides and for the model dictionary. */
 final class Forms {
     static final String[] IDS={"tws","overear","openear","neckband","speaker","car","generic"};
+    static final String IGNORE="ignore";
     static final int[] ICONS={R.drawable.ic_stat_earbuds,R.drawable.ic_stat_headphones,R.drawable.ic_stat_openear,
             R.drawable.ic_stat_neckband,R.drawable.ic_stat_speaker,R.drawable.ic_stat_car,R.drawable.ic_stat_audio};
     static final int[] UI_ICONS={R.drawable.ic_app_earbuds,R.drawable.ic_app_headphones,R.drawable.ic_app_openear,
@@ -39,9 +40,18 @@ final class Forms {
     }
 
     static boolean validForm(String id){
+        if(IGNORE.equals(id)) return true;
         if(id==null) return false;
         for(String known:IDS) if(known.equals(id)) return true;
         return false;
+    }
+
+    static boolean isIgnored(String id){
+        return IGNORE.equals(id);
+    }
+
+    static boolean ignored(Context c,String address){
+        return isIgnored(manual(c,address));
     }
 
     /** The user's choice for a Bluetooth address, or null while automatic. */

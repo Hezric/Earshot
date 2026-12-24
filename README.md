@@ -25,7 +25,7 @@ On Android 12 or later, we recommend [Obtainium](https://github.com/ImranR98/Obt
 Allow **Nearby devices** to read device names. If updates lag, allow background use.
 
 - **Device type** starts with **Automatic**. To correct a match, choose Earbuds, Over-ear, Open-ear, Neckband, Speaker, Car or Other audio.
-- **Remembered devices** shows as many entries as fit. Tap a device to change its icon or reset it to Automatic. **View all** opens the full list. Deleting an entry keeps the Bluetooth pairing.
+- **Remembered devices** shows as many entries as fit. Tap a device to change its icon or reset it to Automatic. Choose Ignore to keep a device out of the status bar; its row stays marked Ignored and can be restored at any time. **View all** opens the full list. Deleting an entry keeps the Bluetooth pairing.
 - **Status bar icon** starts **Off**. Choose **Left** for a silent notification, or **Right** for a native icon on [supported phones](docs/features/badge.md). Left needs notification access. Right needs [Shizuku](https://shizuku.rikka.app/) running in ADB mode and your permission.
 
 ## Backup and privacy

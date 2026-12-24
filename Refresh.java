@@ -447,9 +447,10 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
     View deviceRow(Devices.Entry device,Badge.Output now){
         String address=device.address,name=device.name,auto=device.automatic;
         String manual=devices.manual(address);
-        int i=Forms.index(manual!=null?manual:auto);
+        boolean ignored=Forms.isIgnored(manual);
+        int i=Forms.index(manual!=null&&!ignored?manual:auto);
         boolean connected=now!=null&&address.equals(now.address);
-        String detail=getString(Forms.LABELS[i]);
+        String detail=getString(ignored?R.string.ignored:Forms.LABELS[i]);
 
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -465,7 +466,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
 
         ImageView icon=new ImageView(this);
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        icon.setImageResource(Forms.UI_ICONS[i]);
+        icon.setImageResource(ignored?R.drawable.ic_route_off:Forms.UI_ICONS[i]);
         GradientDrawable tile=new GradientDrawable();
         tile.setShape(GradientDrawable.OVAL);
         tile.setColor(color(connected?com.hezric.sill.R.color.sill_tonal:com.hezric.sill.R.color.sill_lowest));
@@ -514,10 +515,19 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
 
     void pick(String name,String address,String auto,String manual){
         LinearLayout body=panelBody();
+        boolean ignored=devices.ignored(address);
+        String state=ignored?getString(R.string.ignored):
+                getString(Forms.LABELS[Forms.index(manual==null?auto:manual)]);
         addPlain(body,label(getString(manual==null?R.string.form_auto:R.string.form_manual,
-                getString(Forms.LABELS[Forms.index(manual==null?auto:manual)])),14,
-                com.hezric.sill.R.color.sill_ink_variant,false),0);
+                state),14,com.hezric.sill.R.color.sill_ink_variant,false),0);
         tiles(body,true,manual,choice->save(address,choice,false));
+        LinearLayout ignoreRow=new LinearLayout(this);
+        Button ignore=Expressive.action(ignoreRow,getString(ignored?R.string.ignored:R.string.ignore));
+        ignore.setLayoutParams(new LinearLayout.LayoutParams(-1,-2));
+        ignore.setEnabled(!ignored);
+        ignore.setAlpha(ignored?.48f:1);
+        ignore.setOnClickListener(v->save(address,Forms.IGNORE,false));
+        addPlain(body,ignoreRow,dp(10));
         LinearLayout actions=new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         addPlain(body,actions,dp(10));

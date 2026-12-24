@@ -25,31 +25,99 @@ public final class Badge extends BroadcastReceiver {
         return cod == BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET;
     }
 
-    static boolean supportedOutput(int type) {
+    static boolean mediaOutput(int type) {
         return type == TYPE_BLUETOOTH_A2DP || type == TYPE_BLE_HEADSET
-                || type == TYPE_BLUETOOTH_SCO || type == TYPE_HEARING_AID;
+                || type == TYPE_HEARING_AID;
     }
 
-    private static AudioDeviceInfo firstSupported(List<AudioDeviceInfo> devices) {
+    static boolean callOutput(int type) {
+        return type == TYPE_BLUETOOTH_SCO;
+    }
+
+    static boolean supportedOutput(int type) {
+        return mediaOutput(type) || callOutput(type);
+    }
+
+    static boolean audioMajor(int major) {
+        return major == BluetoothClass.Device.Major.AUDIO_VIDEO
+                || major == BluetoothClass.Device.Major.UNCATEGORIZED
+                || major == BluetoothClass.Device.Major.MISC;
+    }
+
+    static boolean inCall(int mode) {
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION;
+    }
+
+    static int modeOrNormal(java.util.function.IntSupplier mode) {
+        try {
+            return mode.getAsInt();
+        } catch (RuntimeException unavailable) {
+            return AudioManager.MODE_NORMAL;
+        }
+    }
+
+    static boolean callFallback(int sdk, boolean inCall) {
+        return sdk < 33 && inCall;
+    }
+
+    /** Accept media outputs and, only on the voice route during a call, SCO audio. */
+    static boolean acceptableOutput(int type, int major, boolean hasClass, boolean ignored,
+            boolean callRoute, boolean inCall) {
+        if (ignored) return false;
+        if (hasClass && !audioMajor(major)) return false;
+        if (mediaOutput(type)) return true;
+        return callRoute && inCall && callOutput(type);
+    }
+
+    private static AudioDeviceInfo chooseOutput(Context context, List<AudioDeviceInfo> devices,
+            BluetoothAdapter adapter, boolean canClass, boolean callRoute, boolean inCall) {
         if (devices == null) return null;
-        for (AudioDeviceInfo device : devices)
-            if (device != null && supportedOutput(device.getType())) return device;
-        return null;
-    }
-
-    /** Prefer the device currently routed for media or calls, then fall back to a connected output. */
-    private static AudioDeviceInfo routedOutput(AudioManager audio) {
-        if (audio == null || Build.VERSION.SDK_INT < 33) return null;
-        for (int usage : new int[]{AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_VOICE_COMMUNICATION}) {
-            try {
-                AudioAttributes attributes = new AudioAttributes.Builder().setUsage(usage).build();
-                AudioDeviceInfo active = firstSupported(audio.getAudioDevicesForAttributes(attributes));
-                if (active != null) return active;
-            } catch (RuntimeException | LinkageError ignored) {
-                // The device can reject the route query; keep the connected-output fallback.
+        for (AudioDeviceInfo device : devices) {
+            if (device == null) continue;
+            int type = device.getType();
+            if (!supportedOutput(type)) continue;
+            String address = device.getAddress();
+            boolean ignored = Earshot.ignored(context, address);
+            boolean hasClass = false;
+            int major = 0;
+            if (canClass && Forms.validAddress(address)) {
+                try {
+                    BluetoothClass cls = adapter.getRemoteDevice(address).getBluetoothClass();
+                    if (cls != null) {
+                        hasClass = true;
+                        major = cls.getMajorDeviceClass();
+                    }
+                } catch (SecurityException | IllegalArgumentException unavailable) {
+                    // Permission can be revoked between calls; keep audio-protocol filtering.
+                }
             }
+            if (acceptableOutput(type, major, hasClass, ignored, callRoute, inCall)) return device;
         }
         return null;
+    }
+
+    /** Prefer the device routed for media or calls, then fall back to a connected media output. */
+    private static AudioDeviceInfo routedOutput(Context context, AudioManager audio,
+            BluetoothAdapter adapter, boolean canClass, boolean inCall) {
+        if (audio == null || Build.VERSION.SDK_INT < 33) return null;
+        try {
+            AudioAttributes attributes = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA).build();
+            AudioDeviceInfo active = chooseOutput(context,
+                    audio.getAudioDevicesForAttributes(attributes), adapter, canClass, false, inCall);
+            if (active != null) return active;
+        } catch (RuntimeException | LinkageError unavailable) {
+            // The device can reject the route query; keep the remaining checks.
+        }
+        if (!inCall) return null;
+        try {
+            AudioAttributes attributes = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).build();
+            return chooseOutput(context, audio.getAudioDevicesForAttributes(attributes),
+                    adapter, canClass, true, inCall);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return null;
+        }
     }
 
     static final class Output {
@@ -72,17 +140,24 @@ public final class Badge extends BroadcastReceiver {
 
     static Output sync(Context context) {
         AudioManager audio = context.getSystemService(AudioManager.class);
-        AudioDeviceInfo output = routedOutput(audio);
+        BluetoothManager manager = context.getSystemService(BluetoothManager.class);
+        BluetoothAdapter adapter = manager==null?null:manager.getAdapter();
+        boolean canClass = adapter!=null &&
+                context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==0;
+        int mode = audio==null?AudioManager.MODE_NORMAL:modeOrNormal(audio::getMode);
+        boolean inCall = inCall(mode);
+        AudioDeviceInfo output = routedOutput(context,audio,adapter,canClass,inCall);
         if (output == null && audio != null)
-            output = firstSupported(java.util.Arrays.asList(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)));
+            output = chooseOutput(context,java.util.Arrays.asList(
+                    audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)),adapter,canClass,
+                    callFallback(Build.VERSION.SDK_INT,inCall),inCall);
         if (output != null) {
             String name = output.getProductName().toString().trim();
             if (name.equals(Build.MODEL) || BluetoothAdapter.checkBluetoothAddress(name)) name="";
             int cod=0;
             String model=name;
-            BluetoothAdapter adapter=context.getSystemService(BluetoothManager.class).getAdapter();
-            if (adapter!=null && BluetoothAdapter.checkBluetoothAddress(output.getAddress()) &&
-                    context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==0) {
+            String address=output.getAddress();
+            if (canClass && Forms.validAddress(address)) {
                 try{
                     BluetoothDevice device=adapter.getRemoteDevice(output.getAddress());
                     BluetoothClass cls=device.getBluetoothClass();
@@ -94,7 +169,6 @@ public final class Badge extends BroadcastReceiver {
                     // Route information remains available without Nearby devices.
                 }
             }
-            String address=output.getAddress();
             if(Forms.validAddress(address)){
                 SharedPreferences history=history(context);
                 String today=java.time.LocalDate.now().toString();
@@ -129,6 +203,7 @@ public final class Badge extends BroadcastReceiver {
     }
 
     static Output publish(Context context,String title,String form,String address,String automatic){
+        if(Forms.isIgnored(form)) return clear(context);
         Earshot app=(Earshot)context.getApplicationContext();
         NotificationManager manager=context.getSystemService(NotificationManager.class);
         int i=Forms.index(form);

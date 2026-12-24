@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1]
+
+Keep non-audio Bluetooth connections such as watches out of the status bar, and let a device be ignored until it is needed again.
+
+### Fixes
+
+- Filter Bluetooth outputs by audio major class and protocol, refresh when call mode changes, and add a per-device Ignore choice with backup support.
+
 ## [0.1.0]
 
 See which Bluetooth audio device is connected at a glance. Earshot recognizes devices on your phone, with no internet permission.

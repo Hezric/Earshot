@@ -44,7 +44,11 @@ public final class Earshot extends Application implements ServiceConnection {
             if(code==Refresh.SHIZUKU_REQUEST && result==0) main.post(()->selectRoute(Badge.RIGHT));
         });
         AudioManager audio=getSystemService(AudioManager.class);
-        if(audio!=null) audio.registerAudioDeviceCallback(routeChanges,main);
+        if(audio!=null){
+            audio.registerAudioDeviceCallback(routeChanges,main);
+            if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.S)
+                audio.addOnModeChangedListener(command->main.post(command),mode->changed());
+        }
     }
 
     static EarshotSettings settings(Context context){
@@ -68,6 +72,10 @@ public final class Earshot extends Application implements ServiceConnection {
     static void notifyChanged(Context context){
         Context app=context.getApplicationContext();
         if(app instanceof Earshot) ((Earshot)app).changed();
+    }
+
+    static boolean ignored(Context context,String address){
+        return Forms.ignored(context,address);
     }
 
     void changed(){

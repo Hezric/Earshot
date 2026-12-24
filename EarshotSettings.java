@@ -1,5 +1,6 @@
 package com.hezric.headphonebadge;
 import android.content.Context;
+import android.content.SharedPreferences;
 import com.hezric.sill.Settings;
 import java.io.IOException;
 import java.util.Iterator;
@@ -8,7 +9,7 @@ import java.util.TreeMap;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The only settings that may travel: manual per-device form choices. */
+/** The only settings that may travel: per-device form choices, including ignored devices. */
 final class EarshotSettings implements Settings {
     private static final int SCHEMA_VERSION=1;
     private final Context context;
@@ -43,30 +44,49 @@ final class EarshotSettings implements Settings {
         if(values.length()!=1 || !values.has("devices")) throw new JSONException("missing settings field");
         Object raw=values.opt("devices");
         if(!(raw instanceof JSONObject)) throw new JSONException("devices must be an object");
-        JSONObject devices=(JSONObject)raw;
-        int count=0;
-        for(Iterator<String> addresses=devices.keys();addresses.hasNext();){
-            String address=addresses.next();
-            if(++count>Forms.MAX_DEVICES) throw new JSONException("too many devices");
-            if(!Forms.validAddress(address)) throw new JSONException("invalid device address");
-            Object form=devices.opt(address);
-            if(!(form instanceof String) || !Forms.validForm((String)form))
-                throw new JSONException("invalid device form");
+        try{
+            choices(entries((JSONObject)raw));
+        }catch(IllegalArgumentException invalid){
+            throw new JSONException(invalid.getMessage());
         }
     }
 
     @Override public void replace(JSONObject validated)throws IOException{
         try{
             JSONObject devices=validated.getJSONObject("devices");
-            TreeMap<String,String> values=new TreeMap<>();
-            for(Iterator<String> keys=devices.keys();keys.hasNext();){
-                String address=keys.next();
-                values.put(address,devices.getString(address));
-            }
+            TreeMap<String,String> values=choices(entries(devices));
             Forms.replace(context,values);
+            SharedPreferences.Editor hidden=Badge.history(context).edit();
+            for(String address:values.keySet()) hidden.remove("hidden:"+address);
+            hidden.apply();
             Earshot.notifyChanged(context);
-        }catch(JSONException e){
+        }catch(JSONException|IllegalArgumentException e){
             throw new IOException("Invalid settings document",e);
         }
+    }
+
+    /** Validate a device map without depending on the Android JSON runtime. */
+    static TreeMap<String,String> choices(Map<String,?> devices){
+        if(devices==null) throw new IllegalArgumentException("devices must be an object");
+        TreeMap<String,String> values=new TreeMap<>();
+        for(Map.Entry<String,?> row:devices.entrySet()){
+            if(values.size()>=Forms.MAX_DEVICES) throw new IllegalArgumentException("too many devices");
+            String address=row.getKey();
+            Object form=row.getValue();
+            if(!Forms.validAddress(address)) throw new IllegalArgumentException("invalid device address");
+            if(!(form instanceof String) || !Forms.validForm((String)form))
+                throw new IllegalArgumentException("invalid device form");
+            values.put(address,(String)form);
+        }
+        return values;
+    }
+
+    private static Map<String,Object> entries(JSONObject devices)throws JSONException{
+        Map<String,Object> out=new TreeMap<>();
+        for(Iterator<String> keys=devices.keys();keys.hasNext();){
+            String address=keys.next();
+            out.put(address,devices.opt(address));
+        }
+        return out;
     }
 }

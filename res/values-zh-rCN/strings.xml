@@ -46,6 +46,8 @@
  <string name="close">关闭</string>
  <string name="reset">重置</string>
  <string name="forget">删除</string>
+ <string name="ignore">忽略</string>
+ <string name="ignored">已忽略</string>
  <string name="forget_detail">删除耳畔中的图标选择和连接记录？系统蓝牙配对会保留。</string>
  <string name="current">当前</string>
  <string name="device_description">%1$s，%2$s，%3$s</string>

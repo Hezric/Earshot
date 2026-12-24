@@ -46,6 +46,8 @@
  <string name="close">Close</string>
  <string name="reset">Reset</string>
  <string name="forget">Delete</string>
+ <string name="ignore">Ignore</string>
+ <string name="ignored">Ignored</string>
  <string name="forget_detail">Remove the icon choice and history from Earshot? Bluetooth pairing stays intact.</string>
  <string name="current">Current</string>
  <string name="device_description">%1$s, %2$s, %3$s</string>

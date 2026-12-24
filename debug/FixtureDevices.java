@@ -43,7 +43,8 @@ public final class FixtureDevices extends Devices {
 
     @Override List<Entry> paired(){
         List<Entry> entries=samples(first,mode);
-        entries.removeIf(e->prefs.getBoolean("hidden:"+e.address,false));
+        entries.removeIf(e->prefs.getBoolean("hidden:"+e.address,false)
+                && prefs.getString(e.address,null)==null);
         return entries;
     }
 
