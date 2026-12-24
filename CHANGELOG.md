@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2]
+
+About now shows the app version and a link to GitHub. If a backup cannot be read or the status icon needs Shizuku access, Earshot explains what to do in a dialog.
+
+### Fixes
+
+- Keep status and settings within reach. On narrow screens, scroll through remembered devices while About stays at the bottom. On wide screens, find Backup and About together in the right pane.
+
 ## [0.1.1]
 
 Keep non-audio Bluetooth connections such as watches out of the status bar, and let a device be ignored until it is needed again.
