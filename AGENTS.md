@@ -1,4 +1,4 @@
-<!-- hezric-kit: rev=4 -->
+<!-- hezric-kit: rev=5 -->
 # Scope
 
 Earshot is a public Android product. Keep the package identity stable and all device recognition offline.
