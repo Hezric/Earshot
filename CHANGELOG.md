@@ -7,6 +7,7 @@ About now shows the app version and a link to GitHub. If a backup cannot be read
 ### Fixes
 
 - Keep status and settings within reach. On narrow screens, scroll through remembered devices while About stays at the bottom. On wide screens, find Backup and About together in the right pane.
+- Prevent a crash when folding the screen with remembered devices in view.
 
 ## [0.1.1]
 

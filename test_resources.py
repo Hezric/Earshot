@@ -145,6 +145,10 @@ class ResourceTests(unittest.TestCase):
             self.assertIn("coverFooter.addView(about", ui)
             self.assertIn("sill_on_tonal", ui.split("TextView stamp=", 1)[1].split("row.addView(stamp)", 1)[0])
         with self.subTest("preview reserves measured space"):
+            # Pre-draw must see the old layout mode until its replacement is built.
+            resize = ui.split("screen.addOnLayoutChangeListener", 1)[1].split("buildHero();", 1)[0]
+            self.assertNotIn("wide=", resize.split("screen.post", 1)[0])
+            self.assertIn("wide!=screen.isSplit()", ui.split("boolean fitPreview()", 1)[1])
             self.assertNotIn("wide?5:2", ui)
             self.assertIn("column.getMeasuredHeight()", ui)
             self.assertIn("screen.stage.getMeasuredHeight()", ui)

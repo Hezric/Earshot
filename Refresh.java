@@ -71,10 +71,10 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         column.setPadding(dp(16),0,dp(16),0);
         wide=getResources().getConfiguration().screenWidthDp>=600;
         screen.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            if(wide!=screen.isSplit()){
+            if(wide!=screen.isSplit()) screen.post(()->{
                 wide=screen.isSplit();
-                screen.post(this::render);
-            }
+                render();
+            });
         });
         buildHero();
         screen.getViewTreeObserver().addOnPreDrawListener(this::fitPreview);
