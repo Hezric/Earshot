@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import re
 import subprocess
@@ -42,6 +43,23 @@ def earshot_canvas_errors(earshot):
 
 
 class ResourceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_sill = pool.submit(
+                subprocess.check_output,
+                ["git", "status", "--porcelain=v2", "--branch"],
+                cwd=ROOT / "vendor/sill",
+                text=True,
+            )
+            f_files = pool.submit(
+                subprocess.check_output,
+                ["git", "ls-files", "-z"],
+                cwd=ROOT,
+            )
+            cls._sill_status = f_sill.result().splitlines()
+            cls._tracked_files = [n for n in f_files.result().decode().split("\0") if n]
+
     def test_debug_identity(self):
         import build
         release = build.manifest_for(False)
@@ -249,12 +267,15 @@ class ResourceTests(unittest.TestCase):
     def test_pinned_sill_submodule(self):
         modules = (ROOT / ".gitmodules").read_text("utf-8")
         self.assertIn("https://github.com/Hezric/Sill.git", modules)
-        head = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT / "vendor/sill", text=True).strip()
+        head = ""
+        dirty = []
+        for line in self._sill_status:
+            if line.startswith("# branch.oid "):
+                head = line.split(" ", 2)[2].strip()
+            elif not line.startswith("# "):
+                dirty.append(line)
         self.assertEqual(head, SILL_COMMIT)
-        status = subprocess.check_output(
-            ["git", "status", "--porcelain"], cwd=ROOT / "vendor/sill", text=True)
-        self.assertEqual(status, "")
+        self.assertEqual(dirty, [])
 
     def test_public_artwork(self):
         from tools.launcher_icon import launcher_svg
@@ -271,9 +292,8 @@ class ResourceTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(shot).hexdigest(), digest, locale)
 
     def test_public_inputs(self):
-        files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
         suspect = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82}|(?:[\da-f]{2}:){5}[\da-f]{2}|[A-Z]:\\Users\\", re.I)
-        for name in filter(None, files):
+        for name in self._tracked_files:
             path = ROOT / name
             if not path.is_file():
                 continue
