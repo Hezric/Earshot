@@ -19,7 +19,13 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install Android SDK packages
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1"'
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.1"
+          platform="$ANDROID_HOME/platforms/android-35"
+          if [[ ! -s "$platform/android.jar" || ! -s "$platform/framework.aidl" ||
+                ! -x "$tools/aapt2" || ! -x "$tools/aidl" || ! -x "$tools/zipalign" || ! -s "$tools/lib/d8.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1"
+          fi
       - name: Test and build unsigned APK
         run: python3 build.py --fetch
       - name: Check parallel debug installation identity
