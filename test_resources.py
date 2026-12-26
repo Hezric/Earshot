@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
-SILL_COMMIT = "a8958c3ec1a79ad3f384ce5435ebeee208dcdd67"
+SILL_COMMIT = "3207be6b024cabe00a36b109232635f6fe758da4"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
