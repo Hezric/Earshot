@@ -5,6 +5,7 @@ import android.content.*;
 import android.media.*;
 import android.os.*;
 import java.util.List;
+import java.util.function.Predicate;
 import static android.media.AudioDeviceInfo.*;
 
 public final class Badge extends BroadcastReceiver {
@@ -69,13 +70,19 @@ public final class Badge extends BroadcastReceiver {
         return callRoute && inCall && callOutput(type);
     }
 
+    static <T> T firstOutput(List<T> devices, Predicate<T> accepts) {
+        if (devices == null) return null;
+        for (T device : devices) {
+            if (device != null && accepts.test(device)) return device;
+        }
+        return null;
+    }
+
     private static AudioDeviceInfo chooseOutput(Context context, List<AudioDeviceInfo> devices,
             BluetoothAdapter adapter, boolean canClass, boolean callRoute, boolean inCall) {
-        if (devices == null) return null;
-        for (AudioDeviceInfo device : devices) {
-            if (device == null) continue;
+        return firstOutput(devices, device -> {
             int type = device.getType();
-            if (!supportedOutput(type)) continue;
+            if (!supportedOutput(type)) return false;
             String address = device.getAddress();
             boolean ignored = Earshot.ignored(context, address);
             boolean hasClass = false;
@@ -91,9 +98,8 @@ public final class Badge extends BroadcastReceiver {
                     // Permission can be revoked between calls; keep audio-protocol filtering.
                 }
             }
-            if (acceptableOutput(type, major, hasClass, ignored, callRoute, inCall)) return device;
-        }
-        return null;
+            return acceptableOutput(type, major, hasClass, ignored, callRoute, inCall);
+        });
     }
 
     /** Prefer the device routed for media or calls, then fall back to a connected media output. */

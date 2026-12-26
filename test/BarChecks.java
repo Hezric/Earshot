@@ -29,10 +29,11 @@ class BarChecks {
 
     private static int pick(int[] types, int[] majors, boolean[] hasClass,
             boolean[] ignored, boolean callRoute, boolean inCall) {
-        for (int i = 0; i < types.length; i++)
-            if (Badge.acceptableOutput(types[i], majors[i], hasClass[i], ignored[i],
-                    callRoute, inCall)) return i;
-        return -1;
+        java.util.List<Integer> candidates = new java.util.ArrayList<>();
+        for (int i = 0; i < types.length; i++) candidates.add(i);
+        Integer selected = Badge.firstOutput(candidates, i -> Badge.acceptableOutput(
+                types[i], majors[i], hasClass[i], ignored[i], callRoute, inCall));
+        return selected == null ? -1 : selected;
     }
 
     public static void main(String[] args) {
@@ -126,6 +127,10 @@ class BarChecks {
                 false, false, false, false) == true, "unknown media accepted");
         check(Badge.acceptableOutput(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, unknownMajor,
                 false, false, false, false) == false, "speaker never accepted");
+        check(Badge.firstOutput(java.util.Arrays.asList(null, "first", "later"), candidate -> {
+            if (!candidate.equals("first")) throw new AssertionError("scan continued after selection");
+            return true;
+        }).equals("first"), "skip null and stop at the first supported output");
         check(pick(new int[]{AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP},
                 new int[]{BluetoothClass.Device.Major.WEARABLE, audioMajor},
                 new boolean[]{true, true}, new boolean[]{false, false}, false, false) == 1,
