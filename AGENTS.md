@@ -1,7 +1,7 @@
 <!-- hezric-kit: rev=5 -->
 # Scope
 
-Earshot is a public Android product. Keep the package identity stable and all device recognition offline.
+Earshot is a public Android product. Keep device recognition offline.
 
 ## Authorities
 
@@ -9,11 +9,11 @@ Start with [README.md](README.md). Before changing Bluetooth detection, permissi
 
 ## Verification
 
-With the SDK and dependencies prepared as in CONTRIBUTING.md, run `python build.py` offline from a Git checkout. It runs the Python and Java suites and validates the unsigned APK. Keep signing material outside the checkout. Run `python build.py --debug`, `python tools/product_policy.py`, `python vendor/sill/tools/product_policy.py --sources` and `truing validate .` locally. Before landing, run `truing run .` against both READMEs. Keep the inherited product pack and local rubric rule synchronized with the tracked packs.
+With the SDK and dependencies prepared as in CONTRIBUTING.md, run `python build.py` offline from a Git checkout. It runs the Python and Java suites and validates the unsigned APK. Keep signing material outside the checkout. Run `python build.py --debug`, `python tools/product_policy.py`, `python vendor/sill/tools/product_policy.py --sources` and `truing validate .` locally. Before landing, run `truing run .` against both READMEs.
 
 ## Capability contracts
 
-Update the badge contract and its tests together. Use synthetic names in fixtures. Preserve the Android resources for both languages.
+Update the badge contract and its tests together. Use synthetic names in fixtures.
 
 ## Public collaboration
 

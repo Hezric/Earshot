@@ -167,6 +167,16 @@ def documents(root, package, private):
     tracked_files = None
     if not package:
         dependabot(root / ".github/dependabot.yml")
+        if root == Path(__file__).resolve().parents[1]:
+            rules = root / ".config/truing"
+            public = (rules / "packs/readme-public.yaml").read_text("utf8").partition("rules:\n")[2]
+            require(public and (rules / "rubric.yaml").read_text("utf8").partition("rules:\n")[2].startswith(public),
+                    "copy the public README rule from the tracked pack into the rubric", rules)
+            # Truing 0.1 splits whole files at blank lines. Keep the overview together.
+            for path in readmes:
+                intro = re.split(r"(?m)^## ", path.read_text("utf8"), maxsplit=1)[0]
+                lines = [line for line in intro.splitlines() if line.strip() and not line.lstrip().startswith("<")]
+                (rules / ("overview-" + path.name)).write_text("\n".join(lines), "utf8")
         tracked_files = [
             name for name in subprocess.check_output(
                 ["git", "ls-files", "-z"], cwd=root

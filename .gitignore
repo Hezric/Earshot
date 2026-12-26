@@ -13,3 +13,4 @@
 local.properties
 __pycache__/
 /test/*.tsv
+/.config/truing/overview-README*.md
