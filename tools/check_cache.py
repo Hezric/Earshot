@@ -13,7 +13,7 @@ import tempfile
 import threading
 
 ROOT = Path(__file__).resolve().parents[1]
-CACHE_ROOT = ROOT / ".local-state" / "check-cache"
+CACHE_ROOT = Path.home() / ".cache" / "earshot" / "check-cache"
 _SELF = Path(__file__).resolve()
 _LOCKS_GUARD = threading.Lock()
 _STEP_LOCKS: dict[str, threading.Lock] = {}

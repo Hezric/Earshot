@@ -396,7 +396,7 @@ def _build_all(stage: Path, *, args, manifest, app_id, namespace, sdk, tools, pl
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true", help="download missing build dependencies")
-    parser.add_argument("--libraries", type=Path, default=ROOT / ".local-state/libs")
+    parser.add_argument("--libraries", type=Path, default=Path.home() / ".local/share/earshot/libs")
     parser.add_argument("--debug", action="store_true", help="build an unsigned debuggable APK")
     args = parser.parse_args()
     sdk = Path(os.environ["ANDROID_HOME"])
