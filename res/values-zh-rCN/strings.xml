@@ -41,10 +41,10 @@
  <string name="choice_failed">无法保存选择</string>
  <string name="shizuku_unavailable">无法使用 Shizuku</string>
  <string name="guard_title">声音保护</string>
- <string name="guard_mute">蓝牙断开后静音外放</string>
- <string name="guard_limit">连接蓝牙时降低音量</string>
- <string name="guard_trigger">达到此音量时保护（%）</string>
- <string name="guard_target">降到安全音量（%）</string>
+ <string name="guard_mute">断开蓝牙静音外放</string>
+ <string name="guard_limit">连上蓝牙限高音量</string>
+ <string name="guard_trigger">保护阈值 (%)</string>
+ <string name="guard_target">目标音量 (%)</string>
  <string name="icons">设备类型</string>
  <string name="standard">自动识别</string>
  <string name="buds">真无线</string>

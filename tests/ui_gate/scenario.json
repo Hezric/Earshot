@@ -44,17 +44,17 @@
     {
       "id": "guard_mute",
       "kind": "text",
-      "max_lines": 2
+      "max_lines": 1
     },
     {
       "id": "guard_limit",
       "kind": "text",
-      "max_lines": 2
+      "max_lines": 1
     },
     {
       "id": "guard_trigger_label",
       "kind": "text",
-      "max_lines": 2
+      "max_lines": 1
     },
     {
       "id": "guard_trigger_value",
@@ -64,7 +64,7 @@
     {
       "id": "guard_target_label",
       "kind": "text",
-      "max_lines": 2
+      "max_lines": 1
     },
     {
       "id": "guard_target_value",

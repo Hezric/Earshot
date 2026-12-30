@@ -41,9 +41,9 @@
  <string name="choice_failed">Could not save that choice</string>
  <string name="shizuku_unavailable">Shizuku unavailable</string>
  <string name="guard_title">Sound guard</string>
- <string name="guard_mute">Mute speaker after Bluetooth disconnects</string>
- <string name="guard_limit">Lower volume when Bluetooth connects</string>
- <string name="guard_trigger">Protect at volume (%)</string>
+ <string name="guard_mute">Mute speaker on disconnect</string>
+ <string name="guard_limit">Lower volume on connect</string>
+ <string name="guard_trigger">Protect at (%)</string>
  <string name="guard_target">Lower to (%)</string>
  <string name="icons">Device type</string>
  <string name="standard">Automatic</string>

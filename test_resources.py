@@ -217,8 +217,11 @@ class ResourceTests(unittest.TestCase):
             for node in ElementTree.parse(ROOT / "res/values/ids.xml").getroot()
             if node.get("type") == "id"
         }
-        anchors = {anchor["id"] for anchor in scenario["anchors"]}
-        self.assertLessEqual(anchors, ids)
+        anchors = {anchor["id"]: anchor for anchor in scenario["anchors"]}
+        self.assertLessEqual(set(anchors), ids)
+        for name in ("guard_mute", "guard_limit", "guard_trigger_label",
+                     "guard_target_label"):
+            self.assertEqual(anchors[name]["max_lines"], 1)
         config = set((ROOT / "tools/ui_gate_resources.cfg").read_text("utf8").splitlines())
         self.assertLessEqual({"id/" + anchor + "#no_collapse" for anchor in anchors}, config)
         self.assertLessEqual({

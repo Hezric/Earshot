@@ -94,7 +94,7 @@ def parser():
 
 
 def gate_spec(raw):
-    spec = json.loads(Path(raw).read_text(encoding="utf8"))
+    spec = json.loads(Path(raw).read_text("utf8"))
     name = spec.get("name")
     if not isinstance(name, str) or not name:
         raise SystemExit("emulator spec needs a name")
@@ -117,7 +117,7 @@ def main():
     gate = load_ui_gate()
     with tempfile.TemporaryDirectory(prefix="earshot-ui-spec-") as folder:
         spec_path = Path(folder) / "emulator.json"
-        spec_path.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf8", newline="\n")
+        spec_path.write_text(json.dumps(spec, indent=2) + "\n", "utf8", newline="\n")
         command = [
             "--spec", str(spec_path),
             "--apk", str(args.apk),

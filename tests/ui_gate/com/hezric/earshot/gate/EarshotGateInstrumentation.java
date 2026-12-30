@@ -48,12 +48,12 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         Bundle result = new Bundle();
         JSONObject output = new JSONObject();
         try {
-            String encoded = arguments == null ? null : arguments.getString("scenario_b64");
-            if (encoded == null || encoded.isEmpty()) {
+            String payload = arguments == null ? null : arguments.getString("scenario_b64");
+            if (payload == null || payload.isEmpty()) {
                 throw new IllegalArgumentException("missing scenario_b64 instrumentation argument");
             }
             JSONObject scenario = new JSONObject(new String(
-                    Base64.decode(encoded, Base64.DEFAULT), StandardCharsets.UTF_8));
+                    Base64.decode(payload, Base64.DEFAULT), StandardCharsets.UTF_8));
             String packageName = scenario.getString("target_package");
             String activityName = scenario.getString("activity");
             List<String[]> pairs = readPairs(scenario);
@@ -128,6 +128,7 @@ public final class EarshotGateInstrumentation extends Instrumentation {
                         inspectDialogPairs));
                 merge(merged, dialogReport[0]);
             }
+            checkStepperAlignment(merged, activity.getResources().getDisplayMetrics().density);
             final JSONObject window = new JSONObject();
             runOnMainSync(() -> {
                 try {
@@ -219,6 +220,38 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         target.anchors.addAll(source.anchors);
         target.overlaps.addAll(source.overlaps);
         target.errors.addAll(source.errors);
+    }
+
+    private static void checkStepperAlignment(UiGeometry.Report report, float density) {
+        String[] labels = {"guard_trigger_label", "guard_target_label"};
+        String[] values = {"guard_trigger_value", "guard_target_value"};
+        float tolerance = 2f * density;
+        for (int index = 0; index < labels.length; index++) {
+            UiGeometry.AnchorReport label = findAnchor(report, labels[index]);
+            UiGeometry.AnchorReport value = findAnchor(report, values[index]);
+            if (label == null || value == null || !label.found || !value.found
+                    || label.visibleRect == null || value.visibleRect == null) {
+                report.errors.add("missing stepper geometry: " + labels[index]);
+                continue;
+            }
+            if (label.lines != 1 || value.lines != 1) {
+                report.errors.add(labels[index] + "/" + values[index]
+                        + " must stay single-line");
+            }
+            float labelCenter = (label.visibleRect.top + label.visibleRect.bottom) / 2f;
+            float valueCenter = (value.visibleRect.top + value.visibleRect.bottom) / 2f;
+            if (Math.abs(labelCenter - valueCenter) > tolerance) {
+                report.errors.add(labels[index] + "/" + values[index]
+                        + " must share one vertically centered row");
+            }
+        }
+    }
+
+    private static UiGeometry.AnchorReport findAnchor(UiGeometry.Report report, String id) {
+        for (UiGeometry.AnchorReport anchor : report.anchors) {
+            if (anchor.id.equals(id)) return anchor;
+        }
+        return null;
     }
 
     private static View findById(View root, Resources resources, String packageName, String id) {
