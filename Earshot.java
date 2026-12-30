@@ -22,18 +22,25 @@ public final class Earshot extends Application implements ServiceConnection {
     private ShizukuAccess shell;
     private EarshotSettings settings;
     private SafTransfer transfer;
+    private AudioSafety safety;
     private ExecutorService worker;
     Runnable refresh;
     private final Runnable retry=()->{synchronized(barLock){binding=false;}};
     private final AudioDeviceCallback routeChanges=new AudioDeviceCallback(){
-        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices){changed();}
-        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices){changed();}
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] devices){routeChanged();}
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] devices){routeChanged();}
     };
+
+    private void routeChanged(){
+        if(safety!=null) safety.routeChanged();
+        changed();
+    }
 
     @Override public void onCreate(){
         super.onCreate();
         settings=new EarshotSettings(this);
         transfer=new SafTransfer(new JsonCodec(),settings);
+        safety=new AudioSafety(this);
         worker=Executors.newSingleThreadExecutor(runnable->{
             Thread thread=new Thread(runnable,"earshot-settings");
             thread.setDaemon(true);
@@ -72,6 +79,18 @@ public final class Earshot extends Application implements ServiceConnection {
     static void notifyChanged(Context context){
         Context app=context.getApplicationContext();
         if(app instanceof Earshot) ((Earshot)app).changed();
+    }
+
+    static void audioBroadcast(Context context,Intent intent){
+        Context app=context.getApplicationContext();
+        if(app instanceof Earshot && ((Earshot)app).safety!=null)
+            ((Earshot)app).safety.onBroadcast(intent);
+    }
+
+    static void audioReconcile(Context context){
+        Context app=context.getApplicationContext();
+        if(app instanceof Earshot && ((Earshot)app).safety!=null)
+            ((Earshot)app).safety.reconcile();
     }
 
     static boolean ignored(Context context,String address){

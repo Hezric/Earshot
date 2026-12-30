@@ -306,6 +306,7 @@ def _build_all(stage: Path, *, args, manifest, app_id, namespace, sdk, tools, pl
                     f"    {fixture_call}\n"
                     "    Shapes.main(args);\n"
                     "    BarChecks.main(args);\n"
+                    "    AudioGuardChecks.main(args);\n"
                     "  }\n"
                     "}\n",
                     "utf-8",

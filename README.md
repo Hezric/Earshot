@@ -27,10 +27,11 @@ Allow **Nearby devices** to read device names. If updates lag, allow background 
 - **Device type** starts with **Automatic**. To correct a match, choose Earbuds, Over-ear, Open-ear, Neckband, Speaker, Car or Other audio.
 - **Remembered devices** shows as many entries as fit. Tap a device to change its icon or reset it to Automatic. Choose Ignore to keep a device out of the status bar; its row stays marked Ignored and can be restored at any time. **View all** opens the full list. Deleting an entry keeps the Bluetooth pairing.
 - **Status bar icon** starts **Off**. Choose **Left** for a silent notification, or **Right** for a native icon on [supported phones](docs/features/badge.md). Left needs notification access. Right needs [Shizuku](https://shizuku.rikka.app/) running in ADB mode and your permission.
+- **Sound guard** is on by default. When Bluetooth audio drops back to the phone speaker, media volume is set to zero once; raising it yourself afterwards is respected. When a Bluetooth audio device connects, media volume at or above the trigger (100% by default) is lowered once to the target (20% by default). Later volume changes are left alone.
 
 ## Backup and privacy
 
-Settings is on the right, or behind the top-right gear on narrow screens. Tap **About** at the bottom of the main screen to see the version and GitHub link. Under **Backup**, export your manual icon choices or import a file to replace them. Keep the file private because it contains Bluetooth addresses.
+Settings is on the right, or behind the top-right gear on narrow screens. Tap **About** at the bottom of the main screen to see the version and GitHub link. Under **Backup**, export your manual icon choices and sound guard settings, or import a file to replace them. Keep the file private because it contains Bluetooth addresses.
 
 Earshot recognizes devices on your phone and has no internet permission.
 

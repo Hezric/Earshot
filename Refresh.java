@@ -157,6 +157,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         buildAccess();
         buildDevices(current);
         buildStatus();
+        buildProtection();
         screen.pinFooter();
         footerGap=column.getChildAt(column.getChildCount()-1);
         column.addView(settingsHeading,-1,-2);
@@ -360,6 +361,40 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
             render();
             showShizukuNotice();
         }else app.selectRoute(route);
+    }
+
+    void buildProtection(){
+        Protection protection=ProtectionStore.load(this);
+        Protection[] current={protection};
+        TextView heading=label(getString(R.string.guard_title),16,com.hezric.sill.R.color.sill_ink,true);
+        heading.setPadding(dp(4),0,dp(4),0);
+        heading.setAccessibilityHeading(true);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setMinimumHeight(dp(wide?48:38));
+        addPlain(column,heading,0);
+        Expressive.toggle(column,getString(R.string.guard_mute),protection.muteOnDisconnect,checked->{
+            current[0]=current[0].withMute(checked);
+            saveProtection(current[0]);
+        });
+        Expressive.toggle(column,getString(R.string.guard_limit),protection.limitOnConnect,checked->{
+            current[0]=current[0].withLimit(checked);
+            saveProtection(current[0]);
+        });
+        Expressive.stepperRow(column,getString(R.string.guard_trigger),Protection.MIN_TRIGGER,
+                Protection.MAX_TRIGGER,protection.triggerPercent,true,false,value->{
+            current[0]=current[0].withTrigger(value);
+            saveProtection(current[0]);
+        });
+        Expressive.stepperRow(column,getString(R.string.guard_target),Protection.MIN_TARGET,
+                Protection.MAX_TARGET,protection.targetPercent,false,true,value->{
+            current[0]=current[0].withTarget(value);
+            saveProtection(current[0]);
+        });
+    }
+
+    void saveProtection(Protection value){
+        if(!ProtectionStore.save(this,value))
+            Toast.makeText(this,R.string.choice_failed,Toast.LENGTH_SHORT).show();
     }
 
     void buildDevices(Badge.Output now){

@@ -1,0 +1,378 @@
+package com.hezric.headphonebadge;
+
+import android.media.AudioDeviceInfo;
+import java.util.Map;
+import java.util.TreeMap;
+
+class AudioGuardChecks {
+    private static int checks;
+
+    private static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+        checks++;
+    }
+
+    private static void checkRejected(Runnable action, String label) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException expected) {
+            checks++;
+            return;
+        }
+        throw new AssertionError(label);
+    }
+
+    private static String address(int first, int last) {
+        return String.format(java.util.Locale.ROOT, "%02X:BB:CC:DD:EE:%02X", first, last);
+    }
+
+    private static Protection settings(boolean mute, boolean limit, int trigger, int target) {
+        return new Protection(mute, limit, trigger, target);
+    }
+
+    private static AudioGuard.Action route(AudioGuard guard, AudioGuard.Route route,
+                                            int volume, int max, Protection settings) {
+        return guard.onRoute(route, volume, max, settings);
+    }
+
+    private static boolean none(AudioGuard.Action action) {
+        return action.type == AudioGuard.ActionType.NONE;
+    }
+
+    private static void disconnectToSpeakerMutesOnce() {
+        String a = address(0xA1, 1);
+        AudioGuard guard = new AudioGuard();
+        Protection defaults = Protection.DEFAULTS;
+        check(none(route(guard, AudioGuard.Route.bluetooth(a), 6, 15, defaults)),
+                "normal Bluetooth connect is quiet");
+        check(none(route(guard, AudioGuard.Route.SPEAKER, 12, 15, defaults)),
+                "disconnect waits for routing to settle");
+        check(guard.pendingMute(), "disconnect arms one-shot mute");
+        check(none(route(guard, AudioGuard.Route.SPEAKER, 12, 15, defaults)),
+                "duplicate callback keeps single pending mute");
+        check(guard.pendingMute(), "pending mute remains armed");
+        AudioGuard.Action mute = guard.confirmMute(AudioGuard.Route.SPEAKER, defaults);
+        check(mute.type == AudioGuard.ActionType.MUTE, "speaker route mutes after settle");
+        check(!guard.pendingMute(), "mute is consumed once");
+        check(guard.last().equals(AudioGuard.Route.SPEAKER), "last route is speaker");
+        check(none(guard.confirmMute(AudioGuard.Route.SPEAKER, defaults)),
+                "second confirmation does nothing");
+        check(none(route(guard, AudioGuard.Route.SPEAKER, 15, 15, defaults)),
+                "manual raise after mute is untouched");
+        check(none(route(guard, AudioGuard.Route.SPEAKER, 4, 15, defaults)),
+                "later speaker volume changes are untouched");
+        check(!guard.pendingMute(), "no re-arming without Bluetooth");
+        check(none(guard.confirmMute(AudioGuard.Route.SPEAKER, defaults)),
+                "confirmation stays silent");
+    }
+
+    private static void disconnectDisabledOrTurnedOffMidway() {
+        String a = address(0xA2, 1);
+        AudioGuard guard = new AudioGuard();
+        Protection off = settings(false, true, 100, 20);
+        route(guard, AudioGuard.Route.bluetooth(a), 6, 15, off);
+        check(none(route(guard, AudioGuard.Route.SPEAKER, 6, 15, off)),
+                "disabled mute ignores disconnect");
+        check(!guard.pendingMute(), "disabled mute does not arm");
+        check(none(guard.confirmMute(AudioGuard.Route.SPEAKER, off)),
+                "disabled mute never fires");
+        check(guard.last().equals(AudioGuard.Route.SPEAKER), "speaker recorded synchronously");
+
+        AudioGuard second = new AudioGuard();
+        route(second, AudioGuard.Route.bluetooth(a), 6, 15, Protection.DEFAULTS);
+        route(second, AudioGuard.Route.SPEAKER, 6, 15, Protection.DEFAULTS);
+        check(second.pendingMute(), "default mute arms");
+        check(none(second.confirmMute(AudioGuard.Route.SPEAKER, off)),
+                "turning mute off mid-settle cancels");
+        check(!second.pendingMute(), "cancelled mute clears pending");
+        check(second.last().equals(AudioGuard.Route.SPEAKER), "cancelled mute still records route");
+    }
+
+    private static void bluetoothToBluetoothOrWiredDoesNotMute() {
+        String a = address(0xB1, 1);
+        String b = address(0xB2, 2);
+        AudioGuard guard = new AudioGuard();
+        Protection defaults = Protection.DEFAULTS;
+        route(guard, AudioGuard.Route.bluetooth(a), 6, 15, defaults);
+        check(none(route(guard, AudioGuard.Route.bluetooth(b), 6, 15, defaults)),
+                "switching directly to another Bluetooth output does not mute");
+        check(!guard.pendingMute(), "Bluetooth switch leaves no pending mute");
+        check(guard.last().equals(AudioGuard.Route.bluetooth(b)), "new Bluetooth address recorded");
+        check(none(route(guard, AudioGuard.Route.OTHER, 6, 15, defaults)),
+                "wired switch does not mute");
+        check(!guard.pendingMute(), "wired switch leaves no pending mute");
+        check(none(route(guard, AudioGuard.Route.SPEAKER, 6, 15, defaults)),
+                "wired to speaker is not a Bluetooth drop");
+        check(!guard.pendingMute(), "wired drop does not arm");
+        check(!guard.last().equals(AudioGuard.Route.bluetooth(b)), "wired route updated last state");
+    }
+
+    private static void bluetoothSwitchLoweringStillWorksWithoutMute() {
+        String a = address(0xB3, 1);
+        String b = address(0xB4, 2);
+        AudioGuard guard = new AudioGuard();
+        Protection defaults = Protection.DEFAULTS;
+        route(guard, AudioGuard.Route.bluetooth(a), 6, 15, defaults);
+        AudioGuard.Action action = route(guard, AudioGuard.Route.bluetooth(b), 15, 15, defaults);
+        check(action.type == AudioGuard.ActionType.LOWER && action.index == 3,
+                "new Bluetooth device at full volume lowers to safe target");
+        check(!guard.pendingMute(), "new Bluetooth device has no speaker mute pending");
+    }
+
+    private static void noBluetoothNeverMutes() {
+        Protection defaults = Protection.DEFAULTS;
+        AudioGuard fresh = new AudioGuard();
+        check(none(route(fresh, AudioGuard.Route.SPEAKER, 10, 15, defaults)),
+                "speaker at start does not mute");
+        check(!fresh.pendingMute(), "no pending mute at start");
+        check(none(route(fresh, AudioGuard.Route.SPEAKER, 15, 15, defaults)),
+                "speaker change does not mute");
+        AudioGuard wired = new AudioGuard();
+        route(wired, AudioGuard.Route.OTHER, 10, 15, defaults);
+        check(none(route(wired, AudioGuard.Route.SPEAKER, 10, 15, defaults)),
+                "wired unplug does not mute");
+        check(!wired.pendingMute(), "wired to speaker leaves no pending");
+        check(none(route(new AudioGuard(), AudioGuard.Route.NONE, 10, 15, defaults)),
+                "missing route does nothing");
+    }
+
+    private static void reconnectCancelsOrRestartsEpisode() {
+        String a = address(0xC1, 1);
+        String b = address(0xC2, 2);
+        Protection defaults = Protection.DEFAULTS;
+        AudioGuard guard = new AudioGuard();
+        route(guard, AudioGuard.Route.bluetooth(a), 5, 15, defaults);
+        route(guard, AudioGuard.Route.SPEAKER, 10, 15, defaults);
+        check(guard.pendingMute(), "drop arms pending mute");
+        AudioGuard.Action lower = route(guard, AudioGuard.Route.bluetooth(a), 15, 15, defaults);
+        check(lower.type == AudioGuard.ActionType.LOWER && lower.index == 3,
+                "reconnect within settle is a new connection episode");
+        check(!guard.pendingMute(), "reconnect cancels pending mute");
+        check(none(guard.confirmMute(AudioGuard.Route.SPEAKER, defaults)),
+                "canceled pending does not later mute");
+
+        AudioGuard second = new AudioGuard();
+        route(second, AudioGuard.Route.bluetooth(a), 5, 15, defaults);
+        route(second, AudioGuard.Route.SPEAKER, 10, 15, defaults);
+        check(none(route(second, AudioGuard.Route.bluetooth(b), 4, 15, defaults)),
+                "another device within settle cancels mute without lowering normal volume");
+        check(!second.pendingMute(), "Bluetooth replacement cancels pending mute");
+
+        AudioGuard third = new AudioGuard();
+        route(third, AudioGuard.Route.bluetooth(a), 5, 15, defaults);
+        route(third, AudioGuard.Route.SPEAKER, 10, 15, defaults);
+        check(third.confirmMute(AudioGuard.Route.SPEAKER, defaults).type
+                == AudioGuard.ActionType.MUTE, "true disconnect mutes");
+        AudioGuard.Action again = route(third, AudioGuard.Route.bluetooth(a), 15, 15, defaults);
+        check(again.type == AudioGuard.ActionType.LOWER && again.index == 3,
+                "reconnect after mute is a new protected connection");
+    }
+
+    private static void connectLimitMatrix() {
+        String a = address(0xD1, 1);
+        Protection defaults = Protection.DEFAULTS;
+        AudioGuard full = new AudioGuard();
+        AudioGuard.Action action = route(full, AudioGuard.Route.bluetooth(a), 15, 15, defaults);
+        check(action.type == AudioGuard.ActionType.LOWER && action.index == 3,
+                "100% on connect lowers to 20%");
+        check(none(route(full, AudioGuard.Route.bluetooth(a), 15, 15, defaults)),
+                "manual raise after lowering is not pressed down again");
+        check(none(route(full, AudioGuard.Route.bluetooth(a), 15, 15, defaults)),
+                "repeated callbacks stay quiet");
+
+        AudioGuard normal = new AudioGuard();
+        check(none(route(normal, AudioGuard.Route.bluetooth(a), 6, 15, defaults)),
+                "40% on connect is left alone");
+        check(none(route(normal, AudioGuard.Route.bluetooth(a), 15, 15, defaults)),
+                "manual raise after normal connect is not guarded later");
+
+        AudioGuard disabled = new AudioGuard();
+        Protection off = settings(true, false, 100, 20);
+        check(none(route(disabled, AudioGuard.Route.bluetooth(a), 15, 15, off)),
+                "connect protection switch off does nothing");
+        check(none(route(disabled, AudioGuard.Route.bluetooth(a), 15, 15, defaults)),
+                "enabling later while connected does not revisit the connection");
+
+        AudioGuard threshold = new AudioGuard();
+        Protection custom = settings(true, true, 80, 25);
+        check(none(route(threshold, AudioGuard.Route.bluetooth(a), 11, 15, custom)),
+                "below custom trigger is left alone");
+        AudioGuard atThreshold = new AudioGuard();
+        AudioGuard.Action lowered = route(atThreshold, AudioGuard.Route.bluetooth(a), 12, 15, custom);
+        check(lowered.type == AudioGuard.ActionType.LOWER && lowered.index == 3,
+                "at custom trigger lowers to custom target");
+
+        AudioGuard lowMax = new AudioGuard();
+        AudioGuard.Action scaled = route(lowMax, AudioGuard.Route.bluetooth(a), 10, 10, defaults);
+        check(scaled.type == AudioGuard.ActionType.LOWER && scaled.index == 2,
+                "target scales with device volume steps");
+
+        AudioGuard invalid = new AudioGuard();
+        check(none(route(invalid, AudioGuard.Route.bluetooth(a), 0, 0, defaults)),
+                "unknown volume range is ignored");
+        check(none(route(new AudioGuard(), AudioGuard.Route.bluetooth(a), -1, 15, defaults)),
+                "invalid volume reading is ignored");
+    }
+
+    private static void indexMathAndStateRestore() {
+        check(AudioGuard.thresholdIndex(15, 100) == 15, "ceil full trigger is max");
+        check(AudioGuard.thresholdIndex(15, 80) == 12, "ceil 80 percent of 15 is 12");
+        check(AudioGuard.thresholdIndex(15, 90) == 14, "ceil 90 percent of 15 is 14");
+        check(AudioGuard.thresholdIndex(10, 70) == 7, "exact trigger stays exact");
+        check(AudioGuard.targetIndex(15, 20) == 3, "floor 20 percent of 15 is 3");
+        check(AudioGuard.targetIndex(30, 20) == 6, "floor 20 percent of 30 is 6");
+        check(AudioGuard.targetIndex(15, 10) == 1, "floor 10 percent of 15 is 1");
+        check(AudioGuard.targetIndex(15, 0) == 0, "zero target is silence");
+        check(AudioGuard.targetIndex(15, 50) == 7, "floor 50 percent of 15 is 7");
+        check(AudioGuard.thresholdIndex(0, 100) == 0, "zero max stays zero");
+
+        String a = address(0xE1, 1);
+        AudioGuard restored = new AudioGuard();
+        restored.restore(AudioGuard.Route.bluetooth(a));
+        check(none(route(restored, AudioGuard.Route.bluetooth(a), 15, 15, Protection.DEFAULTS)),
+                "cold start on same connected device does not re-lower user volume");
+        AudioGuard disconnected = new AudioGuard();
+        disconnected.restore(AudioGuard.Route.bluetooth(a));
+        check(none(route(disconnected, AudioGuard.Route.SPEAKER, 10, 15, Protection.DEFAULTS)),
+                "cold disconnect from saved Bluetooth route arms mute");
+        check(disconnected.pendingMute(), "restored disconnect pending");
+        check(disconnected.confirmMute(AudioGuard.Route.SPEAKER, Protection.DEFAULTS).type
+                == AudioGuard.ActionType.MUTE, "restored disconnect mutes");
+        AudioGuard fresh = new AudioGuard();
+        fresh.restore(AudioGuard.Route.SPEAKER);
+        AudioGuard.Action action = route(fresh, AudioGuard.Route.bluetooth(a), 15, 15,
+                Protection.DEFAULTS);
+        check(action.type == AudioGuard.ActionType.LOWER, "fresh Bluetooth connection is guarded");
+        check(new AudioGuard.Route(AudioGuard.Kind.BLUETOOTH, "AA:00")
+                .equals(AudioGuard.Route.bluetooth("aa:00")), "addresses compare case-insensitively");
+    }
+
+    private static void protectionParsingAndBackupCompatibility() {
+        Protection defaults = Protection.DEFAULTS;
+        check(defaults.muteOnDisconnect && defaults.limitOnConnect,
+                "sound guard defaults are enabled");
+        check(defaults.triggerPercent == 100 && defaults.targetPercent == 20,
+                "sound guard defaults are 100 to 20");
+        Protection rounded = settings(false, true, 85, 15);
+        check(Protection.fromMap(rounded.toMap()).equals(rounded), "protection map round trips");
+        check(rounded.withMute(true).muteOnDisconnect, "mute copy");
+        check(!rounded.withLimit(false).limitOnConnect, "limit copy");
+        check(rounded.withTrigger(90).triggerPercent == 90, "trigger copy");
+        check(rounded.withTarget(10).targetPercent == 10, "target copy");
+        Map<String, Object> oldBackup = new TreeMap<>();
+        Map<String, Object> devices = new TreeMap<>();
+        String address = address(0xF1, 1);
+        devices.put(address, "tws");
+        oldBackup.put("devices", devices);
+        EarshotSettings.Snapshot old = EarshotSettings.parse(oldBackup);
+        check(old.devices.get(address).equals("tws"), "old backup keeps device choices");
+        check(old.protection.equals(defaults), "old backup fills default sound guard");
+        Map<String, Object> newBackup = new TreeMap<>(oldBackup);
+        Protection custom = settings(false, true, 90, 10);
+        newBackup.put("protection", custom.toMap());
+        EarshotSettings.Snapshot parsed = EarshotSettings.parse(newBackup);
+        check(parsed.protection.equals(custom), "new backup restores sound guard");
+        check(parsed.devices.equals(old.devices), "new backup restores devices");
+        check(EarshotSettings.parse(newBackup).protection.toMap().equals(custom.toMap()),
+                "backup protection map is stable");
+
+        Map<String, Object> unknown = new TreeMap<>(oldBackup);
+        unknown.put("extra", true);
+        checkRejected(() -> EarshotSettings.parse(unknown), "reject unknown top-level field");
+        Map<String, Object> missing = new TreeMap<>();
+        checkRejected(() -> EarshotSettings.parse(missing), "reject missing devices");
+        Map<String, Object> badDevices = new TreeMap<>();
+        badDevices.put("devices", "not an object");
+        checkRejected(() -> EarshotSettings.parse(badDevices), "reject non-object devices");
+        Map<String, Object> badProtection = new TreeMap<>(oldBackup);
+        badProtection.put("protection", "not an object");
+        checkRejected(() -> EarshotSettings.parse(badProtection), "reject non-object protection");
+        Map<String, Object> missingField = new TreeMap<>(newBackup);
+        Map<String, Object> partial = new TreeMap<>(custom.toMap());
+        partial.remove("targetPercent");
+        missingField.put("protection", partial);
+        checkRejected(() -> EarshotSettings.parse(missingField), "reject missing protection field");
+        Map<String, Object> extraField = new TreeMap<>(newBackup);
+        Map<String, Object> extra = new TreeMap<>(custom.toMap());
+        extra.put("extra", true);
+        extraField.put("protection", extra);
+        checkRejected(() -> EarshotSettings.parse(extraField), "reject unknown protection field");
+        for (String field : new String[]{"muteOnDisconnect", "limitOnConnect"}) {
+            Map<String, Object> wrong = new TreeMap<>(custom.toMap());
+            wrong.put(field, "true");
+            Map<String, Object> backup = new TreeMap<>(oldBackup);
+            backup.put("protection", wrong);
+            checkRejected(() -> EarshotSettings.parse(backup), "reject non-boolean " + field);
+        }
+        for (String field : new String[]{"triggerPercent", "targetPercent"}) {
+            Map<String, Object> fractional = new TreeMap<>(custom.toMap());
+            fractional.put(field, 20.5d);
+            Map<String, Object> backup = new TreeMap<>(oldBackup);
+            backup.put("protection", fractional);
+            checkRejected(() -> EarshotSettings.parse(backup), "reject fractional " + field);
+        }
+        Map<String, Object> lowTrigger = new TreeMap<>(custom.toMap());
+        lowTrigger.put("triggerPercent", Protection.MIN_TRIGGER - 1);
+        Map<String, Object> lowBackup = new TreeMap<>(oldBackup);
+        lowBackup.put("protection", lowTrigger);
+        checkRejected(() -> EarshotSettings.parse(lowBackup), "reject low trigger");
+        Map<String, Object> highTrigger = new TreeMap<>(custom.toMap());
+        highTrigger.put("triggerPercent", Protection.MAX_TRIGGER + 1);
+        Map<String, Object> highBackup = new TreeMap<>(oldBackup);
+        highBackup.put("protection", highTrigger);
+        checkRejected(() -> EarshotSettings.parse(highBackup), "reject high trigger");
+        Map<String, Object> lowTarget = new TreeMap<>(custom.toMap());
+        lowTarget.put("targetPercent", Protection.MIN_TARGET - 1);
+        Map<String, Object> lowTargetBackup = new TreeMap<>(oldBackup);
+        lowTargetBackup.put("protection", lowTarget);
+        checkRejected(() -> EarshotSettings.parse(lowTargetBackup), "reject low target");
+        Map<String, Object> highTarget = new TreeMap<>(custom.toMap());
+        highTarget.put("targetPercent", Protection.MAX_TARGET + 1);
+        Map<String, Object> highTargetBackup = new TreeMap<>(oldBackup);
+        highTargetBackup.put("protection", highTarget);
+        checkRejected(() -> EarshotSettings.parse(highTargetBackup), "reject high target");
+        checkRejected(() -> new Protection(true, true, Protection.MIN_TRIGGER - 1, 0),
+                "constructor rejects low trigger");
+        checkRejected(() -> new Protection(true, true, 100, Protection.MAX_TARGET + 1),
+                "constructor rejects high target");
+    }
+
+    private static void routeClassification() {
+        check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), "A2DP is Bluetooth media");
+        check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_HEADSET), "LE headset is Bluetooth media");
+        check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_SPEAKER), "LE speaker is Bluetooth media");
+        check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_BROADCAST), "LE broadcast is Bluetooth media");
+        check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_HEARING_AID), "hearing aid is Bluetooth media");
+        check(!AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLUETOOTH_SCO), "SCO is call audio only");
+        check(AudioSafety.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) == AudioGuard.Kind.SPEAKER,
+                "built-in speaker maps to speaker");
+        check(AudioSafety.kind(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) == AudioGuard.Kind.BLUETOOTH,
+                "A2DP maps to Bluetooth");
+        check(AudioSafety.kind(AudioDeviceInfo.TYPE_WIRED_HEADSET) == AudioGuard.Kind.OTHER,
+                "wired headset is other");
+        check(AudioSafety.kind(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) == AudioGuard.Kind.OTHER,
+                "built-in earpiece is other");
+        check(AudioSafety.isExternalWired(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+                && AudioSafety.isExternalWired(AudioDeviceInfo.TYPE_USB_HEADSET)
+                && AudioSafety.isExternalWired(AudioDeviceInfo.TYPE_HDMI)
+                && AudioSafety.isExternalWired(AudioDeviceInfo.TYPE_LINE_ANALOG),
+                "wired and USB outputs are external");
+        check(!AudioSafety.isExternalWired(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+                && !AudioSafety.isExternalWired(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER),
+                "built-in outputs are not external");
+    }
+
+    public static void main(String[] args) {
+        disconnectToSpeakerMutesOnce();
+        disconnectDisabledOrTurnedOffMidway();
+        bluetoothToBluetoothOrWiredDoesNotMute();
+        bluetoothSwitchLoweringStillWorksWithoutMute();
+        noBluetoothNeverMutes();
+        reconnectCancelsOrRestartsEpisode();
+        connectLimitMatrix();
+        indexMathAndStateRestore();
+        protectionParsingAndBackupCompatibility();
+        routeClassification();
+        System.out.println("Audio guard checks: " + checks + " passed");
+    }
+}

@@ -30,7 +30,7 @@
  <string name="request_access">请求授权</string>
  <string name="shizuku_setup">要在状态栏右侧显示图标，请先以 ADB 模式启动 Shizuku 13 或更高版本，再试一次。</string>
  <string name="open_shizuku">打开 Shizuku</string>
- <string name="backup_detail">备份包含蓝牙设备地址和手动选择的图标，请妥善保管。</string>
+ <string name="backup_detail">备份包含蓝牙设备地址、手动图标选择和声音保护设置，请妥善保管。</string>
  <string name="export_action">导出</string>
  <string name="import_action">导入</string>
  <string name="export_done">设置已导出</string>
@@ -40,6 +40,11 @@
  <string name="import_failed">无法导入设置</string>
  <string name="choice_failed">无法保存选择</string>
  <string name="shizuku_unavailable">无法使用 Shizuku</string>
+ <string name="guard_title">声音保护</string>
+ <string name="guard_mute">蓝牙断开后静音外放</string>
+ <string name="guard_limit">连接蓝牙时降低音量</string>
+ <string name="guard_trigger">达到此音量时保护（%）</string>
+ <string name="guard_target">降到安全音量（%）</string>
  <string name="icons">设备类型</string>
  <string name="standard">自动识别</string>
  <string name="buds">真无线</string>

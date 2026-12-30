@@ -10,11 +10,15 @@ import static android.media.AudioDeviceInfo.*;
 
 public final class Badge extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
+        Earshot.audioBroadcast(context, intent);
         Earshot.notifyChanged(context);
         // Bluetooth broadcasts can precede AudioPolicy routing. Reconcile once per event.
         PendingResult pending = goAsync();
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            try { Earshot.notifyChanged(context); } finally { pending.finish(); }
+            try {
+                Earshot.audioReconcile(context);
+                Earshot.notifyChanged(context);
+            } finally { pending.finish(); }
         }, 1600);
     }
 
