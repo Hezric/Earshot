@@ -1,0 +1,15 @@
+<resources>
+ <item name="app_title" type="id"/>
+ <item name="status_title" type="id"/>
+ <item name="status_hint" type="id"/>
+ <item name="device_heading" type="id"/>
+ <item name="device_tile_auto" type="id"/>
+ <item name="device_tile_earbuds" type="id"/>
+ <item name="guard_title" type="id"/>
+ <item name="guard_mute" type="id"/>
+ <item name="guard_limit" type="id"/>
+ <item name="guard_trigger_label" type="id"/>
+ <item name="guard_trigger_value" type="id"/>
+ <item name="guard_target_label" type="id"/>
+ <item name="guard_target_value" type="id"/>
+</resources>

@@ -55,6 +55,27 @@ The 360dp cover and 680dp inner display require hardware graphics. The
 starts its shell service. Choose **Right** in Earshot and grant access in
 Shizuku to test the native icon.
 
+The offline checks run the shared UI lint on Earshot's resources. The
+four-form geometry gate validates Earshot's main screen and Sound guard
+controls on the closed cover and open inner display in light and dark mode.
+Build the unsigned APK, then write the report outside the checkout:
+
+```sh
+python vendor/sill/tools/ui_lint.py res debug/res
+python tools/run_ui_gate.py --out-dir <report-directory>
+```
+
+The gate signs temporary copies with a throwaway certificate and leaves the
+built APK untouched. The instrumentation checks anchored labels against
+Earshot's localized string resources, so the same scenario works in either
+system locale. It captures each cell's screenshot before returning because
+Android force-stops the target package when instrumentation ends; Sill still
+validates the image and composes the matrix. The runner derives a dedicated
+`<name>_UI` AVD from the profile so manual Shizuku QA data stays separate. Stop
+other emulator runs first; the gate refuses a target AVD that is already
+running or already contains the app or test packages. Keep generated PNG and
+JSON report files out of Git.
+
 ## Release signing
 
 The [release workflow](.github/workflows/release.yml) checks a signed annotated `vX.Y.Z` tag against main and the manifest, then signs `Earshot-X.Y.Z.apk` and generates `SHA256SUMS`. It attests both files. Verify each with `gh attestation verify FILE --repo Hezric/Earshot`. Before publishing manually, download the workflow artifact, check the hash and compare the APK signer with the previous trusted certificate.

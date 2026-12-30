@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import json
 import re
 import subprocess
 import tempfile
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
-SILL_COMMIT = "2761205510bb75c7310afa7cfa84cc78cbbf2148"
+SILL_COMMIT = "68f0e006dc23822bc23c70f6b0e842ecbce60530"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
@@ -198,6 +199,38 @@ class ResourceTests(unittest.TestCase):
             "com.hezric.headphonebadge.config.IMPORT",
         })
         self.assertFalse(manifest.findall("application/service"))
+
+    def test_ui_lint(self):
+        import importlib.util
+
+        path = ROOT / "vendor/sill/tools/ui_lint.py"
+        spec = importlib.util.spec_from_file_location("sill_ui_lint", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        findings = module.lint_paths([ROOT / "res", ROOT / "debug/res"])
+        self.assertEqual(findings, [])
+
+    def test_ui_gate_scenario_ids(self):
+        scenario = json.loads((ROOT / "tests/ui_gate/scenario.json").read_text("utf8"))
+        ids = {
+            node.get("name")
+            for node in ElementTree.parse(ROOT / "res/values/ids.xml").getroot()
+            if node.get("type") == "id"
+        }
+        anchors = {anchor["id"] for anchor in scenario["anchors"]}
+        self.assertLessEqual(anchors, ids)
+        config = set((ROOT / "tools/ui_gate_resources.cfg").read_text("utf8").splitlines())
+        self.assertLessEqual({"id/" + anchor + "#no_collapse" for anchor in anchors}, config)
+        self.assertLessEqual({
+            "string/" + name + "#no_collapse"
+            for name in ("app", "waiting", "hint", "icons", "standard", "buds",
+                         "guard_title", "guard_mute", "guard_limit", "guard_trigger",
+                         "guard_target")
+        }, config)
+        self.assertEqual(scenario["target_package"], "com.hezric.headphonebadge")
+        self.assertNotEqual(scenario["target_package"], scenario["test_package"])
+        self.assertTrue((ROOT / "tests/ui_gate/com/hezric/earshot/gate"
+                         / "EarshotGateInstrumentation.java").is_file())
 
     def test_shared_ui_resources_removed(self):
         for relative in (

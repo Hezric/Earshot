@@ -190,6 +190,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         header.setGravity(Gravity.CENTER_VERTICAL);
         stage.addView(header,-1,-2);
         TextView appTitle=Expressive.title(header,getString(R.string.app));
+        appTitle.setId(R.id.app_title);
         appTitle.setTextSize(23);
         appTitle.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         settingsHeading=label(getString(R.string.section_settings),16,com.hezric.sill.R.color.sill_ink,true);
@@ -216,11 +217,13 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         dot.setTint(color(com.hezric.sill.R.color.sill_primary));
         status.setCompoundDrawablesRelativeWithIntrinsicBounds(dot,null,null,null);
         title=Expressive.title(hero,"");
+        title.setId(R.id.status_title);
         title.setGravity(Gravity.CENTER);
         title.setMaxLines(2);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         title.setPadding(0,dp(8),0,dp(2));
         hint=label("",13,com.hezric.sill.R.color.sill_ink_variant,false);
+        hint.setId(R.id.status_hint);
         hint.setGravity(Gravity.CENTER);
         addPlain(hero,hint,0);
     }
@@ -241,7 +244,8 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
     }
 
     void buildIcons(Badge.Output now){
-        heading(R.string.icons);
+        LinearLayout line=heading(R.string.icons);
+        line.getChildAt(0).setId(R.id.device_heading);
         boolean enabled=now!=null && Forms.validAddress(now.address);
         String manual=enabled?devices.manual(now.address):null;
         tiles(screen.primary,enabled,manual,choice->{
@@ -282,6 +286,8 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
                     button.setAutoSizeTextTypeUniformWithConfiguration(11,maxSp,1,TypedValue.COMPLEX_UNIT_SP);
                     button.setMaxLines(1);
                 }
+                if(j==0) button.setId(R.id.device_tile_auto);
+                else if(j==1) button.setId(R.id.device_tile_earbuds);
                 button.setEnabled(enabled);
                 button.setAlpha(enabled?1:.48f);
                 button.setOnClickListener(v->select.accept(id));
@@ -367,29 +373,40 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         Protection protection=ProtectionStore.load(this);
         Protection[] current={protection};
         TextView heading=label(getString(R.string.guard_title),16,com.hezric.sill.R.color.sill_ink,true);
+        heading.setId(R.id.guard_title);
         heading.setPadding(dp(4),0,dp(4),0);
         heading.setAccessibilityHeading(true);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         heading.setMinimumHeight(dp(wide?48:38));
         addPlain(column,heading,0);
-        Expressive.toggle(column,getString(R.string.guard_mute),protection.muteOnDisconnect,checked->{
+        Switch mute=Expressive.toggle(column,getString(R.string.guard_mute),protection.muteOnDisconnect,checked->{
             current[0]=current[0].withMute(checked);
             saveProtection(current[0]);
         });
-        Expressive.toggle(column,getString(R.string.guard_limit),protection.limitOnConnect,checked->{
+        mute.setId(R.id.guard_mute);
+        Switch limit=Expressive.toggle(column,getString(R.string.guard_limit),protection.limitOnConnect,checked->{
             current[0]=current[0].withLimit(checked);
             saveProtection(current[0]);
         });
-        Expressive.stepperRow(column,getString(R.string.guard_trigger),Protection.MIN_TRIGGER,
-                Protection.MAX_TRIGGER,protection.triggerPercent,true,false,value->{
+        limit.setId(R.id.guard_limit);
+        Expressive.StepperRow trigger=Expressive.stepperRow(column,getString(R.string.guard_trigger),
+                Protection.MIN_TRIGGER,Protection.MAX_TRIGGER,protection.triggerPercent,true,false,value->{
             current[0]=current[0].withTrigger(value);
             saveProtection(current[0]);
         });
-        Expressive.stepperRow(column,getString(R.string.guard_target),Protection.MIN_TARGET,
-                Protection.MAX_TARGET,protection.targetPercent,false,true,value->{
+        identifyStepper(trigger,R.id.guard_trigger_label,R.id.guard_trigger_value);
+        Expressive.StepperRow target=Expressive.stepperRow(column,getString(R.string.guard_target),
+                Protection.MIN_TARGET,Protection.MAX_TARGET,protection.targetPercent,false,true,value->{
             current[0]=current[0].withTarget(value);
             saveProtection(current[0]);
         });
+        identifyStepper(target,R.id.guard_target_label,R.id.guard_target_value);
+    }
+
+    // Sill's StepperRow keeps the label first, then minus, value and plus in the steps group.
+    static void identifyStepper(Expressive.StepperRow row,int labelId,int valueId){
+        row.getChildAt(0).setId(labelId);
+        ((ViewGroup)row.getChildAt(1)).getChildAt(1).setId(valueId);
     }
 
     void saveProtection(Protection value){

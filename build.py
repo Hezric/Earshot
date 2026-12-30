@@ -281,6 +281,7 @@ def _build_all(stage: Path, *, args, manifest, app_id, namespace, sdk, tools, pl
 
             f_opt = pool.submit(
                 run, tools / "aapt2", "optimize", "--collapse-resource-names", "--shorten-resource-paths",
+                "--resources-config-path", ROOT / "tools/ui_gate_resources.cfg",
                 "-o", "unsigned.apk", "linked.apk",
             )
             f_javac = pool.submit(
