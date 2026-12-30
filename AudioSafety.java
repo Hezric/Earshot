@@ -25,23 +25,59 @@ final class AudioSafety {
     private final Context context;
     private final AudioManager audio;
     private final Handler main;
-    private final AudioGuard guard = new AudioGuard();
-    private boolean primed;
-    private long pendingSince;
-    private final Runnable confirm = this::confirmPending;
-    private final Runnable prime = () -> {
-        if (primed) return;
-        primed = true;
-        guard.restore(currentRoute());
-        persist();
-    };
+    private final AudioSafetyEngine engine;
+    private final Runnable prime;
 
     AudioSafety(Context context) {
         this.context = context.getApplicationContext();
         audio = this.context.getSystemService(AudioManager.class);
         main = new Handler(Looper.getMainLooper());
-        guard.restore(loadRoute());
+        engine = new AudioSafetyEngine(new Host());
+        engine.restore(loadRoute());
+        prime = engine::prime;
         main.postDelayed(prime, PRIME_MS);
+    }
+
+    private final class Host implements AudioSafetyEngine.Host {
+        @Override public AudioGuard.Route currentRoute() {
+            return AudioSafety.this.currentRoute();
+        }
+
+        @Override public int volume() {
+            return AudioSafety.this.volume();
+        }
+
+        @Override public int maxVolume() {
+            return AudioSafety.this.maxVolume();
+        }
+
+        @Override public void setVolume(int index) {
+            AudioSafety.this.setVolume(index);
+        }
+
+        @Override public boolean anyBluetoothOutput() {
+            return AudioSafety.this.anyBluetoothOutput();
+        }
+
+        @Override public Protection settings() {
+            return ProtectionStore.load(context);
+        }
+
+        @Override public long now() {
+            return SystemClock.uptimeMillis();
+        }
+
+        @Override public void postConfirm(Runnable action, long delayMs) {
+            main.postDelayed(action, delayMs);
+        }
+
+        @Override public void cancelConfirm(Runnable action) {
+            main.removeCallbacks(action);
+        }
+
+        @Override public void persist(AudioGuard.Route route) {
+            AudioSafety.this.persist(route);
+        }
     }
 
     private AudioGuard.Route loadRoute() {
@@ -56,8 +92,7 @@ final class AudioSafety {
         }
     }
 
-    private void persist() {
-        AudioGuard.Route route = guard.last();
+    private void persist(AudioGuard.Route route) {
         context.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit()
                 .putString(KEY_KIND, route.kind.name())
                 .putString(KEY_ADDRESS, route.address)
@@ -167,12 +202,6 @@ final class AudioSafety {
         }
     }
 
-    private void apply(AudioGuard.Action action) {
-        if (action == null || audio == null) return;
-        if (action.type == AudioGuard.ActionType.MUTE) setVolume(0);
-        else if (action.type == AudioGuard.ActionType.LOWER) setVolume(action.index);
-    }
-
     private void setVolume(int index) {
         if (audio == null) return;
         try {
@@ -180,31 +209,6 @@ final class AudioSafety {
         } catch (RuntimeException unavailable) {
             // Volume control can be refused by a fixed-volume policy; stay silent.
         }
-    }
-
-    private void evaluate(AudioGuard.Route current, boolean settled) {
-        boolean wasPending = guard.pendingMute();
-        int volume = volume();
-        int max = maxVolume();
-        Protection settings = ProtectionStore.load(context);
-        AudioGuard.Action action = guard.onRoute(current, volume, max, settings);
-        apply(action);
-        boolean pending = guard.pendingMute();
-        if (pending && !wasPending) {
-            pendingSince = SystemClock.uptimeMillis();
-            if (settled) pendingSince -= SETTLE_MS;
-            main.removeCallbacks(confirm);
-            main.postDelayed(confirm, SETTLE_MS);
-        }
-        persist();
-        if (pending && settled) maybeConfirm();
-    }
-
-    private void maybeConfirm() {
-        if (!guard.pendingMute()) return;
-        if (SystemClock.uptimeMillis() - pendingSince < SETTLE_MS) return;
-        main.removeCallbacks(confirm);
-        confirmPending();
     }
 
     private boolean anyBluetoothOutput() {
@@ -220,33 +224,12 @@ final class AudioSafety {
         return false;
     }
 
-    private void confirmPending() {
-        if (!guard.pendingMute()) return;
-        AudioGuard.Route current = currentRoute();
-        if (current.kind != AudioGuard.Kind.SPEAKER) {
-            evaluate(current, false);
-            return;
-        }
-        if (anyBluetoothOutput()) {
-            // Media moved to the speaker while Bluetooth stayed connected; leave volume alone.
-            guard.restore(AudioGuard.Route.SPEAKER);
-            persist();
-            return;
-        }
-        Protection settings = ProtectionStore.load(context);
-        AudioGuard.Action action = guard.confirmMute(current, settings);
-        if (action.type == AudioGuard.ActionType.MUTE) setVolume(0);
-        persist();
-    }
-
     void routeChanged() {
-        if (!primed) return;
-        evaluate(currentRoute(), false);
+        engine.routeChanged();
     }
 
     void reconcile() {
-        if (!primed) return;
-        evaluate(currentRoute(), true);
+        engine.reconcile();
     }
 
     private static boolean isAudioBroadcast(String action) {
@@ -289,29 +272,6 @@ final class AudioSafety {
         if (intent == null) return;
         String action = intent.getAction();
         if (action == null || !isAudioBroadcast(action)) return;
-        boolean warm = primed;
-        primed = true;
-        AudioGuard.Route current = currentRoute();
-        boolean disconnect = isDisconnect(intent, action);
-        if (!disconnect && current.kind == AudioGuard.Kind.SPEAKER
-                && guard.last().kind == AudioGuard.Kind.BLUETOOTH) {
-            // Connection and adapter-on broadcasts are not evidence of a Bluetooth drop.
-            guard.restore(current);
-            persist();
-            return;
-        }
-        if (disconnect && guard.last().kind == AudioGuard.Kind.BLUETOOTH
-                && current.kind == AudioGuard.Kind.SPEAKER) {
-            String address = deviceAddress(intent);
-            boolean matches = address != null && !address.isEmpty()
-                    && guard.last().address.equalsIgnoreCase(address);
-            if (!matches && (!warm || (address != null && !address.isEmpty()))) {
-                // A cold wake or unrelated device event must not treat a stale route as active.
-                guard.restore(current);
-                persist();
-                return;
-            }
-        }
-        evaluate(current, false);
+        engine.onBroadcast(isDisconnect(intent, action), deviceAddress(intent));
     }
 }

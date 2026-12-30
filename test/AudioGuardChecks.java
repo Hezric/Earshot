@@ -362,6 +362,211 @@ class AudioGuardChecks {
                 "built-in outputs are not external");
     }
 
+    private static final class FakeHost implements AudioSafetyEngine.Host {
+        AudioGuard.Route route = AudioGuard.Route.NONE;
+        int volume = 10;
+        int max = 15;
+        boolean anyBluetooth;
+        Protection settings = Protection.DEFAULTS;
+        long now = 1000L;
+        int sets;
+        int lastSet = -1;
+        Runnable pending;
+        long pendingAt = -1L;
+
+        @Override public AudioGuard.Route currentRoute() {
+            return route;
+        }
+
+        @Override public int volume() {
+            return volume;
+        }
+
+        @Override public int maxVolume() {
+            return max;
+        }
+
+        @Override public void setVolume(int index) {
+            volume = Math.max(0, index);
+            lastSet = index;
+            sets++;
+        }
+
+        @Override public boolean anyBluetoothOutput() {
+            return anyBluetooth;
+        }
+
+        @Override public Protection settings() {
+            return settings;
+        }
+
+        @Override public long now() {
+            return now;
+        }
+
+        @Override public void postConfirm(Runnable action, long delayMs) {
+            pending = action;
+            pendingAt = now + delayMs;
+        }
+
+        @Override public void cancelConfirm(Runnable action) {
+            if (pending == action) {
+                pending = null;
+                pendingAt = -1L;
+            }
+        }
+
+        @Override public void persist(AudioGuard.Route route) {
+        }
+
+        void advanceTo(long target) {
+            now = target;
+            if (pending != null && pendingAt <= now) {
+                Runnable action = pending;
+                pending = null;
+                pendingAt = -1L;
+                action.run();
+            }
+        }
+    }
+
+    private static AudioSafetyEngine primedGuard(FakeHost host, String address) {
+        host.route = AudioGuard.Route.bluetooth(address);
+        AudioSafetyEngine engine = new AudioSafetyEngine(host);
+        engine.restore(AudioGuard.Route.NONE);
+        engine.prime();
+        return engine;
+    }
+
+    private static void delayedReconcileStartsFullSettleWindow() {
+        String a = address(0xF2, 1);
+        FakeHost host = new FakeHost();
+        host.now = 1000L;
+        AudioSafetyEngine engine = primedGuard(host, a);
+        host.route = AudioGuard.Route.SPEAKER;
+        engine.reconcile();
+        check(engine.pendingMute(), "first speaker observation via reconcile arms pending mute");
+        check(host.sets == 0, "delayed reconcile does not skip the settle window");
+        check(host.pendingAt == 2500L, "settle deadline starts at first observed speaker route");
+        host.advanceTo(2499L);
+        engine.reconcile();
+        check(host.sets == 0, "reconcile before settle end does not mute");
+        check(host.pendingAt == 2500L, "early reconcile does not move the settle deadline");
+        host.advanceTo(2500L);
+        check(host.volume == 0 && host.sets == 1 && host.lastSet == 0,
+                "pending mute applies once after the full settle window");
+        check(!engine.pendingMute(), "settled pending mute is consumed");
+    }
+
+    private static void delayedReconcileWindowCancelsOnRouteLeave() {
+        String a = address(0xF3, 1);
+        FakeHost reconnect = new FakeHost();
+        reconnect.now = 2000L;
+        AudioSafetyEngine first = primedGuard(reconnect, a);
+        reconnect.route = AudioGuard.Route.SPEAKER;
+        first.reconcile();
+        check(first.pendingMute(), "delayed reconcile arms pending mute before reconnect");
+        reconnect.advanceTo(2400L);
+        reconnect.route = AudioGuard.Route.bluetooth(a);
+        first.routeChanged();
+        check(!first.pendingMute(), "Bluetooth route during settle cancels pending mute");
+        check(reconnect.pendingAt == -1L, "Bluetooth route cancels the settle timer");
+        reconnect.advanceTo(5000L);
+        check(reconnect.sets == 0, "reconnected route stays unmuted");
+
+        FakeHost wired = new FakeHost();
+        wired.now = 3000L;
+        AudioSafetyEngine second = primedGuard(wired, a);
+        wired.route = AudioGuard.Route.SPEAKER;
+        second.reconcile();
+        check(second.pendingMute(), "delayed reconcile arms pending mute before wired route");
+        wired.advanceTo(3300L);
+        wired.route = AudioGuard.Route.OTHER;
+        second.routeChanged();
+        check(!second.pendingMute(), "wired route during settle cancels pending mute");
+        check(wired.pendingAt == -1L, "wired route cancels the settle timer");
+        wired.advanceTo(5000L);
+        check(wired.sets == 0, "wired route stays unmuted");
+    }
+
+    private static void earlyReconcileKeepsFirstObservedSettleStart() {
+        String a = address(0xF4, 1);
+        FakeHost host = new FakeHost();
+        host.now = 5000L;
+        AudioSafetyEngine engine = primedGuard(host, a);
+        host.route = AudioGuard.Route.SPEAKER;
+        engine.routeChanged();
+        check(engine.pendingMute() && host.pendingAt == 6500L,
+                "route callback starts settle at first observed fallback");
+        host.advanceTo(5500L);
+        engine.reconcile();
+        check(host.sets == 0, "reconcile half-way does not mute or restart the timer");
+        check(host.pendingAt == 6500L, "reconcile keeps the original settle deadline");
+        host.advanceTo(6499L);
+        engine.reconcile();
+        check(host.sets == 0, "reconcile just before settle end stays silent");
+        host.advanceTo(6500L);
+        check(host.volume == 0 && host.sets == 1, "mute fires at the first observed deadline");
+    }
+
+    private static void unrelatedBluetoothBroadcastPreservesPendingMute() {
+        String a = address(0xF5, 1);
+        String b = address(0xF6, 2);
+        FakeHost host = new FakeHost();
+        host.now = 4000L;
+        AudioSafetyEngine engine = primedGuard(host, a);
+        host.route = AudioGuard.Route.SPEAKER;
+        engine.routeChanged();
+        check(engine.pendingMute() && host.pendingAt == 5500L,
+                "real disconnect arms pending mute from observed speaker route");
+        engine.onBroadcast(false, b);
+        check(engine.pendingMute(), "unrelated ACL connect broadcast keeps pending mute");
+        check(host.pendingAt == 5500L && host.sets == 0,
+                "unrelated ACL connect does not cancel or mute early");
+        engine.onBroadcast(true, b);
+        check(engine.pendingMute(), "unrelated ACL disconnect broadcast keeps pending mute");
+        check(host.pendingAt == 5500L && host.sets == 0,
+                "unrelated ACL disconnect does not cancel or mute early");
+        engine.onBroadcast(true, a);
+        check(engine.pendingMute(), "source Bluetooth disconnect broadcast still keeps pending mute");
+        host.advanceTo(5500L);
+        check(host.volume == 0 && host.sets == 1 && host.lastSet == 0,
+                "pending mute still fires at the original deadline after unrelated broadcasts");
+        check(!engine.pendingMute(), "completed mute consumes pending state");
+    }
+
+    private static void disablingGuardCancelsPendingMute() {
+        String a = address(0xF7, 1);
+        String b = address(0xF8, 2);
+        FakeHost host = new FakeHost();
+        host.now = 6000L;
+        AudioSafetyEngine engine = primedGuard(host, a);
+        host.route = AudioGuard.Route.SPEAKER;
+        engine.routeChanged();
+        check(engine.pendingMute() && host.pendingAt == 7500L, "pending mute armed before disabling");
+        host.settings = settings(false, true, 100, 20);
+        engine.onBroadcast(false, b);
+        check(!engine.pendingMute(), "disabling mute guard cancels pending mute");
+        check(host.pendingAt == -1L && host.sets == 0,
+                "disabling mute guard cancels the settle timer without muting");
+        host.advanceTo(9000L);
+        check(host.sets == 0, "disabled guard never applies delayed mute");
+    }
+
+    private static void connectedBluetoothManualSpeakerStaysUnmuted() {
+        String a = address(0xF9, 1);
+        FakeHost host = new FakeHost();
+        host.now = 7000L;
+        AudioSafetyEngine engine = primedGuard(host, a);
+        host.route = AudioGuard.Route.SPEAKER;
+        engine.routeChanged();
+        check(engine.pendingMute() && host.pendingAt == 8500L, "pending mute armed before manual move");
+        host.anyBluetooth = true;
+        host.advanceTo(8500L);
+        check(host.sets == 0, "still-connected Bluetooth speaker move does not mute");
+        check(!engine.pendingMute(), "manual speaker move consumes pending mute");
+    }
+
     public static void main(String[] args) {
         disconnectToSpeakerMutesOnce();
         disconnectDisabledOrTurnedOffMidway();
@@ -373,6 +578,12 @@ class AudioGuardChecks {
         indexMathAndStateRestore();
         protectionParsingAndBackupCompatibility();
         routeClassification();
+        delayedReconcileStartsFullSettleWindow();
+        delayedReconcileWindowCancelsOnRouteLeave();
+        earlyReconcileKeepsFirstObservedSettleStart();
+        unrelatedBluetoothBroadcastPreservesPendingMute();
+        disablingGuardCancelsPendingMute();
+        connectedBluetoothManualSpeakerStaysUnmuted();
         System.out.println("Audio guard checks: " + checks + " passed");
     }
 }
