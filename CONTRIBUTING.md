@@ -59,7 +59,7 @@ The offline checks run the shared UI lint on Earshot's resources. The
 four-form geometry gate validates Earshot's main screen and Sound guard bottom
 sheet on the closed cover and open inner display in light and dark mode, for
 eight cells in total, including the active and retracted shield states and the
-shared 32 dp close circle in its 48 dp target. Build the unsigned APK, then
+shared transparent close target with its 32 dp press/focus ripple. Build the unsigned APK, then
 write the report outside the checkout:
 
 ```sh

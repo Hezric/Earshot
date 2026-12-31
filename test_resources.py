@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
-SILL_COMMIT = "1677ca827273872ae28188e72440d16d5b75772b"
+SILL_COMMIT = "64a486da4e6ed4cb6774c7abc45a0c9573edde37"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
@@ -321,13 +321,21 @@ class ResourceTests(unittest.TestCase):
                               "filled shield with the centered device silhouette")):
             self.assertIn(phrase, path.read_text("utf8"), path.name)
         sheet = (ROOT / "vendor/sill/ui/com/hezric/sill/AdaptiveScreen.java").read_text("utf8")
-        self.assertIn("circleRipple(c, R.color.sill_surface_container_highest, 8)", sheet)
-        self.assertIn("32 dp circle with a 48 dp target",
-                      (ROOT / "vendor/sill/docs/features/contracts.md").read_text("utf8"))
+        self.assertIn("close.setBackground(Expressive.circleRipple(c, 0, 8))", sheet)
+        self.assertNotIn("circleRipple(c, R.color.sill_surface_container_highest, 8)", sheet)
+        expressive = (ROOT / "vendor/sill/ui/com/hezric/sill/Expressive.java").read_text("utf8")
+        for token in ("if (fillColorRes == 0)", "ripple(c, null, circle)",
+                      "new InsetDrawable(transparent, dp(c, inset))"):
+            self.assertIn(token, expressive)
+        contracts = (ROOT / "vendor/sill/docs/features/contracts.md").read_text("utf8")
+        self.assertIn("20 dp close glyph in a 48 dp target with a transparent resting state",
+                      contracts)
+        self.assertIn("press or focus reveals only a 32 dp circular ripple", contracts)
         gate = (ROOT / "tests/ui_gate/com/hezric/earshot/gate"
                 / "EarshotGateInstrumentation.java").read_text("utf8")
         for token in ("checkMainShield", "shieldOn", "shieldT", "screenshot_path",
-                      "32dp circle inset 8dp", "guard_summary_off", "captureCell"):
+                      "checkCloseButton", "32dp oval mask", "resting circle",
+                      "guard_summary_off", "captureCell"):
             self.assertIn(token, gate)
     def test_sound_guard_sheet_source(self):
         self.assertFalse((ROOT / "SoundGuardActivity.java").exists())

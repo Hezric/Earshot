@@ -10,7 +10,10 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
@@ -138,6 +141,11 @@ public final class EarshotGateInstrumentation extends Instrumentation {
                     merge(merged, dialogReport[0]);
                 }
                 checkSettingsHeading(activity, dialog, resources, packageName, merged);
+                if (dialog != null) {
+                    checkCloseButton(merged, dialog, resources, packageName,
+                            string(resources, packageName, "close"),
+                            activity.getResources().getDisplayMetrics().density, "Settings sheet");
+                }
                 JSONObject shield = checkMainShield(activity, resources, packageName, dialog, merged);
                 final JSONObject windowResult = window;
                 final Activity windowActivity = activity;
@@ -306,68 +314,154 @@ public final class EarshotGateInstrumentation extends Instrumentation {
     private void checkSheetChrome(UiGeometry.Report report, Dialog guard, Resources resources,
             String packageName, float density) {
         final String title = string(resources, packageName, "guard_title");
-        final String close = string(resources, packageName, "close");
-        final int[] metrics = new int[6];
-        final boolean[] found = new boolean[2];
+        final boolean[] titleFound = new boolean[1];
+        runOnMainSync(() -> titleFound[0] = countText(guard.getWindow().getDecorView(), title) == 1);
+        if (!titleFound[0]) report.errors.add("Sound guard sheet title missing or repeated");
+        checkCloseButton(report, guard, resources, packageName,
+                string(resources, packageName, "close"), density, "Sound guard sheet");
+    }
+
+    private static final class CloseMetrics {
+        int width, height, left, top, right, bottom;
+        boolean centerOpaque;
+        boolean[] cardinal = new boolean[4];
+
+        int boxWidth() {
+            return right >= left ? right - left + 1 : 0;
+        }
+
+        int boxHeight() {
+            return bottom >= top ? bottom - top + 1 : 0;
+        }
+    }
+
+    private static CloseMetrics measureClose(ImageButton button, float density) {
+        CloseMetrics result = new CloseMetrics();
+        result.width = button.getWidth();
+        result.height = button.getHeight();
+        if (result.width <= 0 || result.height <= 0) return result;
+        result.left = result.width;
+        result.top = result.height;
+        result.right = -1;
+        result.bottom = -1;
+        Bitmap bitmap = Bitmap.createBitmap(result.width, result.height, Bitmap.Config.ARGB_8888);
+        button.draw(new Canvas(bitmap));
+        for (int y = 0; y < result.height; y++) {
+            for (int x = 0; x < result.width; x++) {
+                if (Color.alpha(bitmap.getPixel(x, y)) != 0) {
+                    result.left = Math.min(result.left, x);
+                    result.top = Math.min(result.top, y);
+                    result.right = Math.max(result.right, x);
+                    result.bottom = Math.max(result.bottom, y);
+                }
+            }
+        }
+        int cx = result.width / 2, cy = result.height / 2;
+        result.centerOpaque = Color.alpha(bitmap.getPixel(cx, cy)) != 0;
+        int offset = Math.round(14f * density);
+        int[][] points = {{cx - offset, cy}, {cx + offset, cy},
+                {cx, cy - offset}, {cx, cy + offset}};
+        for (int index = 0; index < points.length; index++) {
+            int x = Math.max(0, Math.min(result.width - 1, points[index][0]));
+            int y = Math.max(0, Math.min(result.height - 1, points[index][1]));
+            result.cardinal[index] = Color.alpha(bitmap.getPixel(x, y)) != 0;
+        }
+        bitmap.recycle();
+        return result;
+    }
+
+    private void checkCloseButton(UiGeometry.Report report, Dialog dialog, Resources resources,
+            String packageName, String label, float density, String owner) {
+        final ImageButton[] buttonRef = new ImageButton[1];
         final String[] description = new String[1];
+        final CloseMetrics[] restRef = new CloseMetrics[1];
+        final String[] structureError = new String[1];
         runOnMainSync(() -> {
-            View root = guard.getWindow().getDecorView();
-            found[0] = countText(root, title) == 1;
-            ImageButton button = findImageButtonByDescription(root, close);
-            if (button != null) {
-                found[1] = true;
-                metrics[0] = button.getWidth();
-                metrics[1] = button.getHeight();
-                description[0] = String.valueOf(button.getContentDescription());
-                if (metrics[0] > 0 && metrics[1] > 0) {
-                    Bitmap bitmap = Bitmap.createBitmap(metrics[0], metrics[1],
-                            Bitmap.Config.ARGB_8888);
-                    button.draw(new Canvas(bitmap));
-                    int left = metrics[0], top = metrics[1], right = -1, bottom = -1;
-                    for (int y = 0; y < metrics[1]; y++) {
-                        for (int x = 0; x < metrics[0]; x++) {
-                            if (Color.alpha(bitmap.getPixel(x, y)) != 0) {
-                                left = Math.min(left, x);
-                                top = Math.min(top, y);
-                                right = Math.max(right, x);
-                                bottom = Math.max(bottom, y);
-                            }
-                        }
-                    }
-                    bitmap.recycle();
-                    if (right >= left && bottom >= top) {
-                        metrics[2] = right - left + 1;
-                        metrics[3] = bottom - top + 1;
-                        metrics[4] = left;
-                        metrics[5] = top;
+            View root = dialog.getWindow().getDecorView();
+            ImageButton button = findImageButtonByDescription(root, label);
+            if (button == null) return;
+            buttonRef[0] = button;
+            description[0] = String.valueOf(button.getContentDescription());
+            button.setPressed(false);
+            button.jumpDrawablesToCurrentState();
+            restRef[0] = measureClose(button, density);
+            Drawable background = button.getBackground();
+            if (!(background instanceof InsetDrawable)) {
+                structureError[0] = "close background is not an inset drawable";
+                return;
+            }
+            Drawable wrapped = ((InsetDrawable) background).getDrawable();
+            if (!(wrapped instanceof RippleDrawable)) {
+                structureError[0] = "close inset does not wrap a ripple drawable";
+                return;
+            }
+            RippleDrawable ripple = (RippleDrawable) wrapped;
+            Rect insetBounds = wrapped.getBounds();
+            int expectedRipple = Math.round(32f * density);
+            int expectedInset = Math.round(8f * density);
+            boolean boundsOk = Math.abs(insetBounds.left - expectedInset) <= 1
+                    && Math.abs(insetBounds.top - expectedInset) <= 1
+                    && Math.abs(insetBounds.width() - expectedRipple) <= 1
+                    && Math.abs(insetBounds.height() - expectedRipple) <= 1;
+            if (!boundsOk) {
+                structureError[0] = "close ripple bounds are " + insetBounds
+                        + ", expected 8dp inset 32dp target";
+                return;
+            }
+            if (ripple.getEffectColor() == null) {
+                structureError[0] = "close ripple has no press color";
+                return;
+            }
+            boolean ovalMask = false;
+            for (int index = 0; index < ripple.getNumberOfLayers(); index++) {
+                Drawable layer = ripple.getDrawable(index);
+                if (layer instanceof GradientDrawable) {
+                    GradientDrawable shape = (GradientDrawable) layer;
+                    Rect bounds = layer.getBounds();
+                    if (shape.getShape() == GradientDrawable.OVAL && shape.getColor() != null
+                            && Math.abs(bounds.width() - expectedRipple) <= 1
+                            && Math.abs(bounds.height() - expectedRipple) <= 1) {
+                        ovalMask = true;
+                        break;
                     }
                 }
             }
+            if (!ovalMask) {
+                structureError[0] = "close ripple does not retain a 32dp oval mask";
+            }
         });
-        if (!found[0]) report.errors.add("Sound guard sheet title missing or repeated");
-        if (!found[1]) {
-            report.errors.add("Sound guard sheet close button missing");
+        if (buttonRef[0] == null) {
+            report.errors.add(owner + " close button missing");
             return;
         }
+        CloseMetrics rest = restRef[0];
         float target = 48f * density;
-        if (metrics[0] < target || metrics[1] < target) {
-            report.errors.add("Sound guard close touch target is " + metrics[0] + "x" + metrics[1]
+        if (rest.width < target || rest.height < target) {
+            report.errors.add(owner + " close touch target is " + rest.width + "x" + rest.height
                     + " px, expected at least 48dp");
         }
-        float circle = 32f * density;
-        float inset = 8f * density;
-        float tolerance = Math.max(2f, density);
-        if (metrics[2] <= 0 || metrics[3] <= 0
-                || Math.abs(metrics[2] - circle) > tolerance
-                || Math.abs(metrics[3] - circle) > tolerance
-                || Math.abs(metrics[4] - inset) > tolerance
-                || Math.abs(metrics[5] - inset) > tolerance) {
-            report.errors.add("Sound guard close circle is " + metrics[2] + "x" + metrics[3]
-                    + " at " + metrics[4] + "," + metrics[5]
-                    + ", expected 32dp circle inset 8dp in 48dp target");
+        if (!label.equals(description[0])) {
+            report.errors.add(owner + " close content description does not match close label");
         }
-        if (!close.equals(description[0])) {
-            report.errors.add("Sound guard close content description does not match close label");
+        if (structureError[0] != null) {
+            report.errors.add(owner + " " + structureError[0]);
+        }
+        float glyphLimit = 24f * density;
+        if (!rest.centerOpaque || rest.boxWidth() <= 0 || rest.boxHeight() <= 0
+                || rest.boxWidth() > glyphLimit || rest.boxHeight() > glyphLimit) {
+            report.errors.add(owner + " close resting state is not just the centered glyph: "
+                    + rest.boxWidth() + "x" + rest.boxHeight() + " px");
+        }
+        if (Math.abs(rest.left + rest.right + 1 - rest.width) > Math.round(3f * density)
+                || Math.abs(rest.top + rest.bottom + 1 - rest.height)
+                > Math.round(3f * density)) {
+            report.errors.add(owner + " close glyph is not centered");
+        }
+        for (int index = 0; index < rest.cardinal.length; index++) {
+            if (rest.cardinal[index]) {
+                report.errors.add(owner + " close has a persistent resting circle");
+                break;
+            }
         }
     }
 
