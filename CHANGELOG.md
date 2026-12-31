@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.3]
+
+Sound guard can mute your phone speaker when Bluetooth audio disconnects and lower loud media when you connect. Both protections start on. Open Sound guard to adjust them or set an optional volume cap.
+
+### Features
+
+- Lower media volume from 60% or higher to 20% on connection by default. You can change both values.
+- Set a Bluetooth volume cap between 20% and 90%. The cap starts off.
+- Look for a shield behind the device icon when any protection is on. Back up and restore your Sound guard settings alongside device choices.
+
+### Fixes
+
+- Apply volume changes to the active audio route and respect manual adjustments after a one-time change.
+- Keep Sound guard controls aligned and give the sheet a transparent close button.
+
+### Performance
+
+- Speed up offline builds by caching work and running independent steps in parallel.
+
 ## [0.1.2]
 
 About now shows the app version and a link to GitHub. If a backup cannot be read or the status icon needs Shizuku access, Earshot explains what to do in a dialog.

@@ -187,8 +187,8 @@ class ResourceTests(unittest.TestCase):
     def test_manifest(self):
         manifest = ElementTree.parse(ROOT / "AndroidManifest.xml").getroot()
         self.assertEqual(manifest.get("package"), "com.hezric.headphonebadge")
-        self.assertEqual(manifest.get(ANDROID_NS + "versionCode"), "3")
-        self.assertEqual(manifest.get(ANDROID_NS + "versionName"), "0.1.2")
+        self.assertEqual(manifest.get(ANDROID_NS + "versionCode"), "4")
+        self.assertEqual(manifest.get(ANDROID_NS + "versionName"), "0.1.3")
         permissions = {
             node.get(ANDROID_NS + "name") for node in manifest.findall("uses-permission")
         }
