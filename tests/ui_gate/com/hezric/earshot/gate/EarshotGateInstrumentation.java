@@ -1,7 +1,6 @@
 package com.hezric.earshot.gate;
 
 import android.app.Activity;
-import android.app.Application;
 import android.app.Dialog;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
@@ -9,11 +8,10 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Rect;
-import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
-import android.text.Layout;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,7 +30,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -70,13 +67,12 @@ public final class EarshotGateInstrumentation extends Instrumentation {
             waitForLayout(activity);
             final Resources resources = activity.getResources();
             List<UiGeometry.Anchor> anchors = readAnchors(scenario, resources, packageName);
-            boolean soundGuardScene = hasAnchor(scenario, "guard_back");
+            boolean soundGuardScene = hasAnchor(scenario, "guard_mute");
             UiGeometry.Report merged;
             JSONObject window = new JSONObject();
             if (soundGuardScene) {
-                TitleGeometry mainTitle = measureMainTitle(activity, resources, packageName);
                 merged = inspectSoundGuard(activity, resources, packageName, anchors, pairs,
-                        mainTitle, window);
+                        window);
             } else {
                 Dialog dialog = null;
                 View mainRoot = activity.getWindow().getDecorView();
@@ -193,105 +189,184 @@ public final class EarshotGateInstrumentation extends Instrumentation {
 
     private UiGeometry.Report inspectSoundGuard(final Activity main, Resources resources,
             String packageName, List<UiGeometry.Anchor> anchors, List<String[]> pairs,
-            TitleGeometry mainTitle, JSONObject window) throws Exception {
-        final Dialog[] dialogHolder = new Dialog[1];
+            JSONObject window) throws Exception {
+        Dialog[] dialogHolder = new Dialog[1];
         View entry = guardEntry(main, resources, packageName, dialogHolder);
-        Activity guard = launchGuard(main, entry);
+        Dialog guard = openGuardSheet(main, entry);
         final UiGeometry.Report[] report = new UiGeometry.Report[1];
-        runOnMainSync(() -> report[0] = UiGeometry.inspect(guard, anchors, pairs));
+        runOnMainSync(() -> report[0] = UiGeometry.inspect(
+                new WindowHost(main, guard.getWindow()), anchors, pairs));
         UiGeometry.Report merged = report[0];
         final JSONObject windowResult = window;
-        final Activity guardActivity = guard;
         runOnMainSync(() -> {
             try {
-                fillWindow(guardActivity, windowResult);
+                fillWindow(main, windowResult);
             } catch (JSONException error) {
                 throw new IllegalStateException(error);
             }
         });
-        checkBackAlignment(merged, guard, resources, packageName, mainTitle,
-                guard.getResources().getDisplayMetrics().density);
+        float density = main.getResources().getDisplayMetrics().density;
+        checkSheetLayout(merged, main, guard, density);
+        checkSheetChrome(merged, guard, resources, packageName, density);
+        checkNoExplanations(merged, guard, resources, packageName);
         checkDefaultControls(merged, guard, resources, packageName);
-        captureCell(guard, null);
+        captureCell(main, guard);
         checkSummarySync(merged, main, resources, packageName, dialogHolder, guard);
         return merged;
     }
 
-    private static final class TitleGeometry {
-        float left;
-        float centerY;
-    }
-
-    private TitleGeometry measureMainTitle(Activity activity, Resources resources, String packageName) {
-        final TitleGeometry[] out = new TitleGeometry[1];
+    private void checkSheetLayout(UiGeometry.Report report, Activity main, Dialog guard,
+            float density) {
+        final int[] metrics = new int[10];
+        final boolean[] flags = new boolean[2];
+        final String[] failure = new String[1];
         runOnMainSync(() -> {
-            View root = activity.getWindow().getDecorView();
-            View view = findById(root, resources, packageName, "app_title");
-            if (!(view instanceof TextView)) throw new IllegalStateException("Main title not found");
-            TextView title = (TextView) view;
-            Layout layout = title.getLayout();
-            if (layout == null || layout.getLineCount() < 1) {
-                throw new IllegalStateException("Main title has no layout");
+            try {
+                View root = guard.getWindow().getDecorView();
+                View content = root.findViewById(android.R.id.content);
+                if (!(content instanceof ViewGroup) || ((ViewGroup) content).getChildCount() != 1) {
+                    failure[0] = "unexpected sheet window content";
+                    return;
+                }
+                View backdrop = ((ViewGroup) content).getChildAt(0);
+                if (!(backdrop instanceof ViewGroup) || ((ViewGroup) backdrop).getChildCount() < 1) {
+                    failure[0] = "missing sheet backdrop";
+                    return;
+                }
+                View sheet = ((ViewGroup) backdrop).getChildAt(0);
+                metrics[0] = backdrop.getWidth();
+                metrics[1] = backdrop.getHeight();
+                metrics[2] = sheet.getLeft();
+                metrics[3] = sheet.getRight();
+                metrics[4] = sheet.getTop();
+                metrics[5] = sheet.getBottom();
+                flags[0] = backdrop.hasOnClickListeners();
+                if (sheet.getBackground() instanceof GradientDrawable) {
+                    float[] radii = ((GradientDrawable) sheet.getBackground()).getCornerRadii();
+                    if (radii != null && radii.length == 8) {
+                        flags[1] = radii[0] > 0 && radii[2] > 0
+                                && radii[4] == 0 && radii[6] == 0;
+                    }
+                }
+                Object screen = field(main, "screen");
+                View stage = (View) field(screen, "stage");
+                int[] stageLocation = new int[2];
+                stage.getLocationOnScreen(stageLocation);
+                metrics[7] = stageLocation[0] + stage.getWidth();
+                int[] sheetLocation = new int[2];
+                sheet.getLocationOnScreen(sheetLocation);
+                metrics[8] = sheetLocation[0];
+            } catch (ReflectiveOperationException error) {
+                failure[0] = "cannot inspect sheet layout: " + error;
             }
-            int[] location = new int[2];
-            title.getLocationOnScreen(location);
-            TitleGeometry geometry = new TitleGeometry();
-            geometry.left = location[0] + title.getTotalPaddingLeft() + layout.getLineLeft(0);
-            geometry.centerY = location[1] + title.getTotalPaddingTop()
-                    + (layout.getLineTop(0) + layout.getLineBottom(0)) / 2f;
-            out[0] = geometry;
         });
-        return out[0];
+        if (failure[0] != null) {
+            report.errors.add(failure[0]);
+            return;
+        }
+        int parentWidth = metrics[0], parentHeight = metrics[1];
+        int left = metrics[2], right = metrics[3], top = metrics[4], bottom = metrics[5];
+        int tolerance = Math.max(1, Math.round(density));
+        boolean wide = parentWidth >= Math.round(600f * density);
+        if (Math.abs(bottom - parentHeight) > tolerance) {
+            report.errors.add("Sound guard sheet is not anchored to the bottom: bottom=" + bottom
+                    + " parent=" + parentHeight);
+        }
+        if (top <= 0) {
+            report.errors.add("Sound guard sheet fills the full height instead of rising from the bottom");
+        }
+        if (wide) {
+            if (left < parentWidth / 2 - tolerance) {
+                report.errors.add("Sound guard sheet starts left of the right pane: left=" + left
+                        + " pane=" + (parentWidth / 2));
+            }
+            if (Math.abs(right - parentWidth) > tolerance) {
+                report.errors.add("Sound guard sheet is not anchored to the trailing edge: right="
+                        + right + " parent=" + parentWidth);
+            }
+            if (right - left > parentWidth / 2 + tolerance) {
+                report.errors.add("Sound guard sheet is wider than the right pane");
+            }
+            if (metrics[7] > metrics[8] + tolerance) {
+                report.errors.add("Sound guard sheet covers the left stage: stageRight="
+                        + metrics[7] + " sheetLeft=" + metrics[8]);
+            }
+        } else if (left > tolerance || Math.abs(right - parentWidth) > tolerance) {
+            report.errors.add("compact Sound guard sheet does not span the screen width: left="
+                    + left + " right=" + right + " parent=" + parentWidth);
+        }
+        if (!flags[0]) report.errors.add("sheet backdrop has no click-to-dismiss listener");
+        if (!flags[1]) {
+            report.errors.add("sheet must have rounded top corners and square bottom corners");
+        }
     }
 
-    private void checkBackAlignment(UiGeometry.Report report, Activity guard, Resources resources,
-            String packageName, TitleGeometry mainTitle, float density) {
-        final ImageButton[] backRef = new ImageButton[1];
-        final float[] metrics = new float[4];
+    private void checkSheetChrome(UiGeometry.Report report, Dialog guard, Resources resources,
+            String packageName, float density) {
+        final String title = string(resources, packageName, "guard_title");
+        final String close = string(resources, packageName, "close");
+        final int[] metrics = new int[2];
+        final boolean[] found = new boolean[2];
+        final String[] description = new String[1];
         runOnMainSync(() -> {
             View root = guard.getWindow().getDecorView();
-            View view = findById(root, resources, packageName, "guard_back");
-            if (!(view instanceof ImageButton)) throw new IllegalStateException("Back button missing");
-            ImageButton back = (ImageButton) view;
-            backRef[0] = back;
-            Drawable drawable = back.getDrawable();
-            if (drawable == null) throw new IllegalStateException("Back chevron missing");
-            int iconWidth = drawable.getIntrinsicWidth() > 0
-                    ? drawable.getIntrinsicWidth() : Math.round(18f * density);
-            int[] location = new int[2];
-            back.getLocationOnScreen(location);
-            metrics[0] = back.getWidth();
-            metrics[1] = back.getHeight();
-            // ic_guard_back uses an 18dp/24 viewport chevron whose stroke reaches x=7.
-            metrics[2] = location[0] + (back.getWidth() - iconWidth) / 2f
-                    + iconWidth * (7f / 24f);
-            metrics[3] = location[1] + back.getHeight() / 2f;
+            found[0] = countText(root, title) == 1;
+            ImageButton button = findImageButtonByDescription(root, close);
+            if (button != null) {
+                found[1] = true;
+                metrics[0] = button.getWidth();
+                metrics[1] = button.getHeight();
+                description[0] = String.valueOf(button.getContentDescription());
+            }
         });
+        if (!found[0]) report.errors.add("Sound guard sheet title missing or repeated");
+        if (!found[1]) {
+            report.errors.add("Sound guard sheet close button missing");
+            return;
+        }
         float target = 48f * density;
         if (metrics[0] < target || metrics[1] < target) {
-            report.errors.add("guard_back touch target is " + metrics[0] + "x" + metrics[1]
+            report.errors.add("Sound guard close touch target is " + metrics[0] + "x" + metrics[1]
                     + " px, expected at least 48dp");
         }
-        String backDescription = string(resources, packageName, "back");
-        if (backRef[0] == null || !backDescription.contentEquals(backRef[0].getContentDescription())) {
-            report.errors.add("guard_back content description does not match back label");
-        }
-        float tolerance = 3f * density;
-        float dx = Math.abs(metrics[2] - mainTitle.left);
-        float dy = Math.abs(metrics[3] - mainTitle.centerY);
-        if (dx > tolerance) {
-            report.errors.add("guard_back chevron horizontal offset from main title is "
-                    + dx + " px, expected within " + tolerance + " px");
-        }
-        if (dy > tolerance) {
-            report.errors.add("guard_back chevron vertical offset from main title is "
-                    + dy + " px, expected within " + tolerance + " px");
+        if (!close.equals(description[0])) {
+            report.errors.add("Sound guard close content description does not match close label");
         }
     }
 
-    private void checkDefaultControls(UiGeometry.Report report, Activity guard,
+    private void checkNoExplanations(UiGeometry.Report report, Dialog guard,
             Resources resources, String packageName) {
-        final Switch[] switches = new Switch[4];
+        for (String name : new String[]{"guard_mute_detail", "guard_limit_detail", "guard_cap_detail"}) {
+            if (resources.getIdentifier(name, "string", packageName) != 0) {
+                report.errors.add("unexpected explanation string packaged: " + name);
+            }
+        }
+        final String[] failure = new String[1];
+        runOnMainSync(() -> {
+            View root = guard.getWindow().getDecorView();
+            for (String id : new String[]{"guard_mute", "guard_limit", "guard_cap"}) {
+                View control = findById(root, resources, packageName, id);
+                if (!(control instanceof Switch)) {
+                    failure[0] = "missing switch " + id;
+                    return;
+                }
+                if (!(control.getParent() instanceof ViewGroup)
+                        || ((ViewGroup) control.getParent()).getChildCount() != 1) {
+                    failure[0] = "switch row has an explanation or extra child: " + id;
+                    return;
+                }
+                if (((TextView) control).getMaxLines() != 1) {
+                    failure[0] = "switch label is not single-line: " + id;
+                    return;
+                }
+            }
+        });
+        if (failure[0] != null) report.errors.add(failure[0]);
+    }
+
+    private void checkDefaultControls(UiGeometry.Report report, Dialog guard,
+            Resources resources, String packageName) {
+        final Switch[] switches = new Switch[3];
         runOnMainSync(() -> {
             View root = guard.getWindow().getDecorView();
             View mute = findById(root, resources, packageName, "guard_mute");
@@ -331,13 +406,13 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         checkStepperState(report, guard, resources, packageName, "guard_cap_label", false);
     }
 
-    private void checkStepperState(UiGeometry.Report report, Activity activity,
+    private void checkStepperState(UiGeometry.Report report, Dialog guard,
             Resources resources, String packageName, String labelId, boolean enabled) {
         final boolean[] state = new boolean[2];
         final float[] alpha = new float[1];
         final String[] failure = new String[1];
         runOnMainSync(() -> {
-            View root = activity.getWindow().getDecorView();
+            View root = guard.getWindow().getDecorView();
             View label = findById(root, resources, packageName, labelId);
             if (!(label instanceof TextView) || !(label.getParent() instanceof View)) {
                 failure[0] = "missing stepper label " + labelId;
@@ -360,55 +435,51 @@ public final class EarshotGateInstrumentation extends Instrumentation {
     }
 
     private void checkSummarySync(UiGeometry.Report report, Activity main, Resources resources,
-            String packageName, Dialog[] dialogHolder, Activity guard) {
-        final String[] failure = new String[1];
+            String packageName, Dialog[] dialogHolder, Dialog guard) {
         final Switch[] capRef = new Switch[1];
-        final ImageButton[] backRef = new ImageButton[1];
         runOnMainSync(() -> {
             View root = guard.getWindow().getDecorView();
             View cap = findById(root, resources, packageName, "guard_cap");
-            View back = findById(root, resources, packageName, "guard_back");
-            if (!(cap instanceof Switch) || !(back instanceof ImageButton)) {
-                failure[0] = "sound guard controls missing before summary check";
-                return;
+            if (!(cap instanceof Switch)) {
+                throw new IllegalStateException("Sound guard cap switch missing before summary check");
             }
             capRef[0] = (Switch) cap;
-            backRef[0] = (ImageButton) back;
         });
-        if (failure[0] != null) {
-            report.errors.add(failure[0]);
-            return;
-        }
         runOnMainSync(capRef[0]::performClick);
-        waitForIdleSync();
-        runOnMainSync(backRef[0]::performClick);
-        waitForMain(main, dialogHolder[0]);
         waitForIdleSync();
         checkSummaryText(report, main, dialogHolder, resources, packageName, 3);
 
+        runOnMainSync(guard::cancel);
+        waitForDismiss(guard);
+        checkSummaryText(report, main, dialogHolder, resources, packageName, 3);
+
         View entry = guardEntry(main, resources, packageName, dialogHolder);
-        Activity second = launchGuard(main, entry);
-        waitForIdleSync();
+        Dialog second = openGuardSheet(main, entry);
         final Switch[] secondCap = new Switch[1];
-        final ImageButton[] secondBack = new ImageButton[1];
         runOnMainSync(() -> {
             View root = second.getWindow().getDecorView();
             View cap = findById(root, resources, packageName, "guard_cap");
-            View back = findById(root, resources, packageName, "guard_back");
-            if (!(cap instanceof Switch) || !(back instanceof ImageButton)) {
+            if (!(cap instanceof Switch)) {
                 throw new IllegalStateException("Sound guard controls missing on reopen");
             }
             secondCap[0] = (Switch) cap;
-            secondBack[0] = (ImageButton) back;
         });
         if (!secondCap[0].isChecked()) {
             report.errors.add("sound guard cap switch did not persist after reopening");
         }
         runOnMainSync(secondCap[0]::performClick);
         waitForIdleSync();
-        runOnMainSync(secondBack[0]::performClick);
-        waitForMain(main, dialogHolder[0]);
-        waitForIdleSync();
+        checkSummaryText(report, main, dialogHolder, resources, packageName, 2);
+        final String close = string(resources, packageName, "close");
+        final ImageButton[] closeButton = new ImageButton[1];
+        runOnMainSync(() -> {
+            closeButton[0] = findImageButtonByDescription(second.getWindow().getDecorView(), close);
+            if (closeButton[0] == null) {
+                throw new IllegalStateException("Sound guard close button missing on reopen");
+            }
+            closeButton[0].performClick();
+        });
+        waitForDismiss(second);
         checkSummaryText(report, main, dialogHolder, resources, packageName, 2);
     }
 
@@ -467,61 +538,48 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         return result[0];
     }
 
-    private Activity launchGuard(Activity main, final View entry) {
-        final AtomicReference<Activity> found = new AtomicReference<>();
-        Application app = main.getApplication();
-        Application.ActivityLifecycleCallbacks callbacks =
-                new Application.ActivityLifecycleCallbacks() {
-                    @Override public void onActivityCreated(Activity activity, Bundle state) {}
-                    @Override public void onActivityStarted(Activity activity) {}
-                    @Override public void onActivityResumed(Activity activity) {
-                        if (activity != main && activity.getClass().getName().endsWith(".SoundGuardActivity")) {
-                            found.set(activity);
-                        }
-                    }
-                    @Override public void onActivityPaused(Activity activity) {}
-                    @Override public void onActivityStopped(Activity activity) {}
-                    @Override public void onActivitySaveInstanceState(Activity activity, Bundle state) {}
-                    @Override public void onActivityDestroyed(Activity activity) {}
-                };
-        app.registerActivityLifecycleCallbacks(callbacks);
-        try {
-            runOnMainSync(entry::performClick);
-            long deadline = SystemClock.uptimeMillis() + 10000L;
-            while (SystemClock.uptimeMillis() < deadline) {
-                waitForIdleSync();
-                Activity candidate = found.get();
-                if (candidate != null) {
-                    waitForLayout(candidate);
-                    return candidate;
-                }
-                SystemClock.sleep(100L);
-            }
-            throw new IllegalStateException("Sound guard page did not open");
-        } finally {
-            app.unregisterActivityLifecycleCallbacks(callbacks);
-        }
-    }
-
-    private void waitForMain(Activity main, Dialog dialog) {
+    private Dialog openGuardSheet(Activity main, final View entry) {
+        runOnMainSync(entry::performClick);
         long deadline = SystemClock.uptimeMillis() + 10000L;
         while (SystemClock.uptimeMillis() < deadline) {
             waitForIdleSync();
-            final boolean[] ready = new boolean[1];
+            final Dialog[] opened = new Dialog[1];
             runOnMainSync(() -> {
-                View decor = main.getWindow().getDecorView();
-                boolean attached = !main.isFinishing() && !main.isDestroyed()
-                        && decor.isAttachedToWindow() && decor.getWidth() > 0
-                        && decor.getHeight() > 0;
-                boolean focused = main.hasWindowFocus()
-                        || (dialog != null && dialog.isShowing()
-                        && dialog.getWindow().getDecorView().hasWindowFocus());
-                ready[0] = attached && focused;
+                try {
+                    Object candidate = field(main, "guardPanel");
+                    if (candidate instanceof Dialog) {
+                        Dialog dialog = (Dialog) candidate;
+                        if (dialog.isShowing()) {
+                            View decor = dialog.getWindow().getDecorView();
+                            if (decor.isAttachedToWindow() && decor.getWidth() > 0
+                                    && decor.getHeight() > 0 && decor.hasWindowFocus()) {
+                                opened[0] = dialog;
+                            }
+                        }
+                    }
+                } catch (ReflectiveOperationException error) {
+                    throw new IllegalStateException("Cannot read Earshot guard sheet", error);
+                }
             });
-            if (ready[0]) return;
+            if (opened[0] != null) {
+                waitForIdleSync();
+                return opened[0];
+            }
             SystemClock.sleep(100L);
         }
-        throw new IllegalStateException("Main screen did not resume");
+        throw new IllegalStateException("Sound guard sheet did not open");
+    }
+
+    private void waitForDismiss(final Dialog dialog) {
+        long deadline = SystemClock.uptimeMillis() + 10000L;
+        while (SystemClock.uptimeMillis() < deadline) {
+            waitForIdleSync();
+            final boolean[] showing = new boolean[1];
+            runOnMainSync(() -> showing[0] = dialog.isShowing());
+            if (!showing[0]) return;
+            SystemClock.sleep(100L);
+        }
+        throw new IllegalStateException("Sound guard sheet did not dismiss");
     }
 
     private void checkSettingsHeading(Activity activity, Dialog dialog, Resources resources,
@@ -667,6 +725,21 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         return null;
     }
 
+    private static ImageButton findImageButtonByDescription(View view, String description) {
+        if (view instanceof ImageButton && view.isShown()
+                && description.contentEquals(view.getContentDescription())) {
+            return (ImageButton) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                ImageButton found = findImageButtonByDescription(group.getChildAt(index), description);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     private Dialog openSettings(Activity activity) {
         final ImageButton gear = findImageButton(activity.getWindow().getDecorView());
         if (gear == null) {
@@ -776,17 +849,13 @@ public final class EarshotGateInstrumentation extends Instrumentation {
             case "guard_title": return string(resources, packageName, "guard_title");
             case "guard_summary": return string(resources, packageName, "guard_summary_on", 2);
             case "backup_title": return string(resources, packageName, "backup_title");
-            case "guard_page_title": return string(resources, packageName, "guard_title");
             case "guard_mute": return string(resources, packageName, "guard_mute");
-            case "guard_mute_detail": return string(resources, packageName, "guard_mute_detail");
             case "guard_limit": return string(resources, packageName, "guard_limit");
-            case "guard_limit_detail": return string(resources, packageName, "guard_limit_detail");
             case "guard_trigger_label": return string(resources, packageName, "guard_trigger");
-            case "guard_trigger_value": return "100";
+            case "guard_trigger_value": return "60";
             case "guard_target_label": return string(resources, packageName, "guard_target");
             case "guard_target_value": return "20";
             case "guard_cap": return string(resources, packageName, "guard_cap");
-            case "guard_cap_detail": return string(resources, packageName, "guard_cap_detail");
             case "guard_cap_label": return string(resources, packageName, "guard_cap_limit");
             case "guard_cap_value": return "60";
             default: return null;

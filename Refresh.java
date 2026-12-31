@@ -33,7 +33,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
     private DeviceArt art;
     private TextView status,title,hint;
     private View footerGap;
-    private Dialog panel;
+    private Dialog panel,guardPanel;
     private LinearLayout allRows,preview;
     private ScrollView deviceScroll;
     private int previewSpace=-1,previewWidth;
@@ -398,7 +398,23 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         summary.setCompoundDrawablePadding(dp(4));
         row.addView(summary,new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
-        row.setOnClickListener(v->startActivity(new Intent(this,SoundGuardActivity.class)));
+        row.setOnClickListener(v->openGuardSheet());
+    }
+
+    void openGuardSheet(){
+        Dialog sheet=screen.openPanel(getString(R.string.guard_title),getString(R.string.close),
+                new SoundGuardSheet(this).build());
+        guardPanel=sheet;
+        sheet.setOnDismissListener(d->{
+            if(guardPanel==d) guardPanel=null;
+            if(!isFinishing() && !isDestroyed()) render();
+        });
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+            View decor=sheet.getWindow().getDecorView();
+            decor.setTranslationY(dp(96));
+            decor.animate().translationY(0).setDuration(400)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)).start();
+        }
     }
     void buildDevices(Badge.Output now){
         LinearLayout line=heading(R.string.section_devices);

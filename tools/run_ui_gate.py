@@ -16,6 +16,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -30,7 +32,8 @@ DEFAULT_SCENARIO = ROOT / "tests/ui_gate/scenario.json"
 DEFAULT_SOUND_GUARD = ROOT / "tests/ui_gate/sound_guard.json"
 DEFAULT_TEST_SOURCE = ROOT / "tests/ui_gate"
 DEFAULT_SCENARIOS = (("main", DEFAULT_SCENARIO), ("sound_guard", DEFAULT_SOUND_GUARD))
-ENV_HOME_VARS = ("ANDROID_AVD_HOME", "ANDROID_USER_HOME", "ANDROID_EMULATOR_HOME")
+ENV_HOME_VARS = ("ANDROID_AVD_HOME", "ANDROID_USER_HOME", "ANDROID_EMULATOR_HOME",
+                 "ANDROID_ADB_SERVER_PORT", "ADB_LOCAL_TRANSPORT_MAX_PORT")
 
 
 def sha256(path):
@@ -95,7 +98,8 @@ def parser():
     result.add_argument("--sdk", default=None)
     result.add_argument("--cores", type=int)
     result.add_argument("--memory", type=int)
-    result.add_argument("--port", type=int)
+    result.add_argument("--port", type=int, default=5586,
+                        help="isolated emulator console port (default: 5586)")
     result.add_argument("--allow-software-gpu", action="store_true")
     return result
 
@@ -162,6 +166,35 @@ def run_scenario(gate, args, spec_path, scenario_path, out_dir):
         gate.capture_screenshot = original
 
 
+def free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def adb_binary(args):
+    sdk = args.sdk or os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
+    if not sdk:
+        return None
+    found = shutil.which("adb", path=str(Path(sdk) / "platform-tools"))
+    return Path(found) if found else None
+
+
+def stop_isolated_adb(args, port):
+    if port is None:
+        return
+    adb = adb_binary(args)
+    if adb is None:
+        return
+    environment = dict(os.environ)
+    environment["ANDROID_ADB_SERVER_PORT"] = str(port)
+    try:
+        subprocess.run([str(adb), "-P", str(port), "kill-server"], env=environment,
+                       capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     out_dir = args.out_dir.resolve()
@@ -180,6 +213,7 @@ def main(argv=None):
     summaries = []
     all_ok = True
     saved_environment = {name: os.environ.get(name) for name in ENV_HOME_VARS}
+    adb_server_port = None
     try:
         with tempfile.TemporaryDirectory(prefix="earshot-ui-home-",
                                          ignore_cleanup_errors=True) as home:
@@ -188,6 +222,10 @@ def main(argv=None):
             os.environ["ANDROID_USER_HOME"] = str(android_home)
             os.environ["ANDROID_AVD_HOME"] = str(android_home / "avd")
             os.environ["ANDROID_EMULATOR_HOME"] = str(android_home)
+            adb_server_port = free_port()
+            os.environ["ANDROID_ADB_SERVER_PORT"] = str(adb_server_port)
+            # Prevent the isolated adb server from discovering other local emulators.
+            os.environ["ADB_LOCAL_TRANSPORT_MAX_PORT"] = "0"
             with tempfile.TemporaryDirectory(prefix="earshot-ui-spec-",
                                              ignore_cleanup_errors=True) as folder:
                 spec_path = Path(folder) / "emulator.json"
@@ -218,6 +256,7 @@ def main(argv=None):
                         all_ok = False
                         break
     finally:
+        stop_isolated_adb(args, adb_server_port)
         for name, value in saved_environment.items():
             if value is None:
                 os.environ.pop(name, None)

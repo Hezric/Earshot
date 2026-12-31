@@ -7,31 +7,12 @@
   "activity": "com.hezric.headphonebadge.Refresh",
   "anchors": [
     {
-      "id": "guard_back",
-      "kind": "view"
-    },
-    {
-      "id": "guard_page_title",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
       "id": "guard_mute",
       "kind": "text",
       "max_lines": 1
     },
     {
-      "id": "guard_mute_detail",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
       "id": "guard_limit",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
-      "id": "guard_limit_detail",
       "kind": "text",
       "max_lines": 1
     },
@@ -61,11 +42,6 @@
       "max_lines": 1
     },
     {
-      "id": "guard_cap_detail",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
       "id": "guard_cap_label",
       "kind": "text",
       "max_lines": 1
@@ -77,18 +53,20 @@
     }
   ],
   "non_overlapping": [
-    ["guard_back", "guard_page_title"],
-    ["guard_page_title", "guard_mute"],
-    ["guard_mute", "guard_mute_detail"],
-    ["guard_mute_detail", "guard_limit"],
-    ["guard_limit", "guard_limit_detail"],
-    ["guard_limit_detail", "guard_trigger_label"],
+    ["guard_mute", "guard_limit"],
+    ["guard_mute", "guard_trigger_label"],
+    ["guard_limit", "guard_trigger_label"],
+    ["guard_limit", "guard_target_label"],
     ["guard_trigger_label", "guard_trigger_value"],
+    ["guard_trigger_label", "guard_target_label"],
     ["guard_trigger_value", "guard_target_label"],
+    ["guard_trigger_value", "guard_target_value"],
     ["guard_target_label", "guard_target_value"],
+    ["guard_target_label", "guard_cap"],
     ["guard_target_value", "guard_cap"],
-    ["guard_cap", "guard_cap_detail"],
-    ["guard_cap_detail", "guard_cap_label"],
-    ["guard_cap_label", "guard_cap_value"]
+    ["guard_cap", "guard_cap_label"],
+    ["guard_cap_label", "guard_cap_value"],
+    ["guard_trigger_label", "guard_cap_label"],
+    ["guard_target_label", "guard_cap_label"]
   ]
 }

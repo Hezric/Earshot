@@ -131,7 +131,8 @@ class ResourceTests(unittest.TestCase):
             self.assertNotIn("settingsHeading", ui)
             self.assertIn("R.id.guard_entry", ui)
             self.assertIn("R.id.guard_summary", ui)
-            self.assertIn("SoundGuardActivity.class", ui)
+            self.assertIn("new SoundGuardSheet(this).build()", ui)
+            self.assertNotIn("SoundGuardActivity", ui)
             self.assertIn("R.id.backup_title", ui)
             self.assertNotRegex(status, r"setting\(|segments\(|setBackground|addIssue|setVisibility")
             self.assertEqual(status.count("Expressive.tile("), 1)
@@ -200,9 +201,8 @@ class ResourceTests(unittest.TestCase):
         activities = {
             node.get(ANDROID_NS + "name"): node for node in manifest.findall("application/activity")
         }
-        self.assertEqual(activities[".SoundGuardActivity"].get(ANDROID_NS + "exported"), "false")
-        self.assertEqual(activities[".SoundGuardActivity"].get(ANDROID_NS + "theme"),
-                         "@style/Theme.Earshot")
+        self.assertEqual(set(activities), {".Refresh"})
+        self.assertEqual(activities[".Refresh"].get(ANDROID_NS + "exported"), "true")
         receivers = {r.get(ANDROID_NS + "name"): r for r in manifest.findall("application/receiver")}
         control = receivers.get(".ConfigBroadcast")
         self.assertIsNotNone(control)
@@ -249,21 +249,29 @@ class ResourceTests(unittest.TestCase):
             self.assertEqual(scenarios["main"]["anchors"][
                 [a["id"] for a in scenarios["main"]["anchors"]].index(name)]["max_lines"], 1)
         sound_anchors = {anchor["id"]: anchor for anchor in scenarios["sound_guard"]["anchors"]}
-        self.assertIn("guard_back", sound_anchors)
-        self.assertEqual(sound_anchors["guard_back"]["kind"], "view")
-        for name in ("guard_page_title", "guard_mute", "guard_mute_detail",
-                     "guard_limit", "guard_limit_detail", "guard_trigger_label",
-                     "guard_trigger_value", "guard_target_label", "guard_target_value",
-                     "guard_cap", "guard_cap_detail", "guard_cap_label", "guard_cap_value"):
+        expected_sound = {
+            "guard_mute", "guard_limit", "guard_trigger_label", "guard_trigger_value",
+            "guard_target_label", "guard_target_value", "guard_cap", "guard_cap_label",
+            "guard_cap_value",
+        }
+        self.assertEqual(set(sound_anchors), expected_sound)
+        for name in expected_sound:
+            self.assertEqual(sound_anchors[name]["kind"], "text", name)
             self.assertEqual(sound_anchors[name]["max_lines"], 1, name)
+        removed = {"guard_back", "guard_page_title", "guard_mute_detail",
+                   "guard_limit_detail", "guard_cap_detail"}
+        self.assertFalse(removed & ids)
+        self.assertFalse({"id/" + name + "#no_collapse" for name in removed} & config)
+        self.assertFalse({"string/" + name + "#no_collapse"
+                          for name in ("back", "guard_mute_detail", "guard_limit_detail",
+                                       "guard_cap_detail")} & config)
         self.assertLessEqual({
             "string/" + name + "#no_collapse"
             for name in ("app", "waiting", "hint", "icons", "standard", "buds",
-                         "back", "section_settings", "backup_title",
+                         "section_settings", "backup_title", "close",
                          "guard_title", "guard_summary_on", "guard_summary_off",
-                         "guard_mute", "guard_mute_detail", "guard_limit",
-                         "guard_limit_detail", "guard_trigger", "guard_target",
-                         "guard_cap", "guard_cap_detail", "guard_cap_limit")
+                         "guard_mute", "guard_limit", "guard_trigger", "guard_target",
+                         "guard_cap", "guard_cap_limit")
         }, config)
         self.assertTrue((ROOT / "tests/ui_gate/com/hezric/earshot/gate"
                          / "EarshotGateInstrumentation.java").is_file())
@@ -275,7 +283,10 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(profile["name"], "Earshot")
         runner = (ROOT / "tools/run_ui_gate.py").read_text("utf8")
         self.assertIn("ANDROID_AVD_HOME", runner)
+        self.assertIn("ANDROID_ADB_SERVER_PORT", runner)
+        self.assertIn("ADB_LOCAL_TRANSPORT_MAX_PORT", runner)
         self.assertIn("TemporaryDirectory", runner)
+        self.assertIn("default=5586", runner)
         self.assertNotIn("Earshot_UI", runner)
         spec = importlib.util.spec_from_file_location(
             "earshot_run_ui_gate", ROOT / "tools/run_ui_gate.py")
@@ -287,19 +298,33 @@ class ResourceTests(unittest.TestCase):
             wrong.write_text(json.dumps({**profile, "name": "Earshot_UI"}), "utf8")
             with self.assertRaises(SystemExit):
                 module.gate_spec(wrong)
-    def test_sound_guard_subpage_source(self):
-        source = (ROOT / "SoundGuardActivity.java").read_text("utf8")
-        self.assertIn("implements Expressive.BluePalette", source)
-        self.assertIn("R.id.guard_back", source)
-        self.assertIn("R.id.guard_mute_detail", source)
-        self.assertIn("R.id.guard_limit_detail", source)
-        self.assertIn("R.id.guard_cap", source)
-        self.assertIn("R.id.guard_cap_label", source)
-        self.assertIn("R.string.guard_cap_limit", source)
-        self.assertIn("Protection.CAP_STEP", source)
-        self.assertIn("Earshot.audioReconcile", source)
-        self.assertIn("setDecorFitsSystemWindows(false)", source)
-        self.assertTrue((ROOT / "res/drawable/ic_guard_back.xml").is_file())
+    def test_sound_guard_sheet_source(self):
+        self.assertFalse((ROOT / "SoundGuardActivity.java").exists())
+        self.assertFalse((ROOT / "res/drawable/ic_guard_back.xml").exists())
+        source = (ROOT / "SoundGuardSheet.java").read_text("utf8")
+        for token in ("R.id.guard_mute", "R.id.guard_limit", "R.id.guard_cap",
+                      "R.id.guard_trigger_label", "R.id.guard_target_label",
+                      "R.id.guard_cap_label", "R.string.guard_cap_limit",
+                      "Protection.CAP_STEP", "Earshot.audioReconcile",
+                      "Earshot.notifyChanged", "setSingleLine(true)"):
+            self.assertIn(token, source)
+        ui = (ROOT / "Refresh.java").read_text("utf8")
+        self.assertIn("new SoundGuardSheet(this).build()", ui)
+        self.assertIn("screen.openPanel(getString(R.string.guard_title)", ui)
+        self.assertIn("OvershootInterpolator", ui)
+        self.assertIn("decor.animate().translationY(0)", ui)
+        self.assertNotIn("SoundGuardActivity", ui)
+        for token in ("guard_back", "guard_mute_detail", "guard_limit_detail",
+                      "guard_cap_detail"):
+            self.assertNotIn(token, source)
+            self.assertNotIn(token, ui)
+        for folder in ("values", "values-zh-rCN"):
+            strings = {
+                node.get("name")
+                for node in ElementTree.parse(ROOT / "res" / folder / "strings.xml").getroot()
+            }
+            self.assertFalse({"guard_mute_detail", "guard_limit_detail",
+                              "guard_cap_detail", "back"} & strings)
 
     def test_ui_gate_refuses_non_empty_output(self):
         import importlib.util

@@ -8,7 +8,7 @@ import java.util.Set;
 final class Protection {
     static final boolean DEFAULT_MUTE = true;
     static final boolean DEFAULT_LIMIT = true;
-    static final int DEFAULT_TRIGGER = 100;
+    static final int DEFAULT_TRIGGER = 60;
     static final int DEFAULT_TARGET = 20;
     static final int MIN_TRIGGER = 60;
     static final int MAX_TRIGGER = 100;

@@ -9,18 +9,13 @@
  <item name="guard_title" type="id"/>
  <item name="guard_summary" type="id"/>
  <item name="backup_title" type="id"/>
- <item name="guard_back" type="id"/>
- <item name="guard_page_title" type="id"/>
  <item name="guard_mute" type="id"/>
- <item name="guard_mute_detail" type="id"/>
  <item name="guard_limit" type="id"/>
- <item name="guard_limit_detail" type="id"/>
  <item name="guard_trigger_label" type="id"/>
  <item name="guard_trigger_value" type="id"/>
  <item name="guard_target_label" type="id"/>
  <item name="guard_target_value" type="id"/>
  <item name="guard_cap" type="id"/>
- <item name="guard_cap_detail" type="id"/>
  <item name="guard_cap_label" type="id"/>
  <item name="guard_cap_value" type="id"/>
 </resources>

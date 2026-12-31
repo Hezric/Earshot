@@ -182,7 +182,7 @@ class AudioGuardChecks {
         AudioGuard full = new AudioGuard();
         AudioGuard.Action action = route(full, AudioGuard.Route.bluetooth(a), 15, 15, defaults);
         check(action.type == AudioGuard.ActionType.LOWER && action.index == 3,
-                "100% on connect lowers to 20%");
+                "full volume on connect lowers to 20%");
         check(none(route(full, AudioGuard.Route.bluetooth(a), 15, 15, defaults)),
                 "manual raise after lowering is not pressed down again");
         check(none(route(full, AudioGuard.Route.bluetooth(a), 15, 15, defaults)),
@@ -191,6 +191,13 @@ class AudioGuardChecks {
         AudioGuard normal = new AudioGuard();
         check(none(route(normal, AudioGuard.Route.bluetooth(a), 6, 15, defaults)),
                 "40% on connect is left alone");
+        AudioGuard belowDefault = new AudioGuard();
+        check(none(route(belowDefault, AudioGuard.Route.bluetooth(a), 8, 15, defaults)),
+                "volume below the default 60% trigger is left alone");
+        AudioGuard atDefault = new AudioGuard();
+        AudioGuard.Action atSixty = route(atDefault, AudioGuard.Route.bluetooth(a), 9, 15, defaults);
+        check(atSixty.type == AudioGuard.ActionType.LOWER && atSixty.index == 3,
+                "60% on connect lowers to the default 20% target");
         check(none(route(normal, AudioGuard.Route.bluetooth(a), 15, 15, defaults)),
                 "manual raise after normal connect is not guarded later");
 
@@ -260,10 +267,23 @@ class AudioGuardChecks {
         check(defaults.muteOnDisconnect && defaults.limitOnConnect,
                 "sound guard defaults are enabled");
         check(!defaults.capOnBluetooth, "volume cap is off by default");
-        check(defaults.triggerPercent == 100 && defaults.targetPercent == 20,
-                "sound guard defaults are 100 to 20");
+        check(defaults.triggerPercent == 60 && defaults.targetPercent == 20,
+                "sound guard defaults are 60 to 20");
         check(defaults.capPercent == 60, "volume cap defaults to 60 percent");
         check(defaults.activeCount() == 2, "default active guard count is two");
+        Protection closedLoop = defaults.withCap(true);
+        check(closedLoop.capOnBluetooth && closedLoop.triggerPercent == 60
+                && closedLoop.targetPercent == 20 && closedLoop.capPercent == 60,
+                "default 60% trigger and 60% cap form a closed loop");
+        AudioGuard loop = new AudioGuard();
+        AudioGuard.Action loopConnect = route(loop, AudioGuard.Route.bluetooth(address(0xF0, 2)),
+                15, 15, closedLoop);
+        check(loopConnect.type == AudioGuard.ActionType.LOWER && loopConnect.index == 3,
+                "closed-loop connect lowers below the 60% cap");
+        AudioGuard.Action loopCap = loop.onRoute(AudioGuard.Route.bluetooth(address(0xF0, 2)),
+                15, 15, closedLoop);
+        check(loopCap.type == AudioGuard.ActionType.LOWER && loopCap.index == 9,
+                "closed-loop later raise is capped at 60%");
         Protection rounded = capSettings(false, true, 85, 15, true, 45);
         check(rounded.activeCount() == 2, "cap counts as one active guard");
         check(Protection.fromMap(rounded.toMap()).equals(rounded), "protection map round trips");
@@ -706,6 +726,7 @@ class AudioGuardChecks {
         first.reconcile();
         check(first.pendingMute(), "delayed reconcile arms pending mute before reconnect");
         reconnect.advanceTo(2400L);
+        reconnect.volume = 6;
         reconnect.route = AudioGuard.Route.bluetooth(a);
         first.routeChanged();
         check(!first.pendingMute(), "Bluetooth route during settle cancels pending mute");
