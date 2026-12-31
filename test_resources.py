@@ -124,9 +124,14 @@ class ResourceTests(unittest.TestCase):
         with self.subTest("fixed status selector"):
             status = ui.split("void buildStatus(){")[1].split("void chooseRoute")[0]
             self.assertFalse("icon_detail" in ui)
-            self.assertTrue("screen.settingsAction(header,getString(R.string.section_settings),settingsHeading)" in ui)
+            self.assertTrue("screen.settingsAction(header,getString(R.string.section_settings),new View(this))" in ui)
             self.assertLess(ui.index("buildStatus();"), ui.index("screen.pinFooter()"))
-            self.assertLess(ui.index("column.addView(settingsHeading"), ui.index("Expressive.footer("))
+            self.assertLess(ui.index("buildProtection();"), ui.index("screen.pinFooter()"))
+            self.assertNotIn("settingsHeading", ui)
+            self.assertIn("R.id.guard_entry", ui)
+            self.assertIn("R.id.guard_summary", ui)
+            self.assertIn("SoundGuardActivity.class", ui)
+            self.assertIn("R.id.backup_title", ui)
             self.assertNotRegex(status, r"setting\(|segments\(|setBackground|addIssue|setVisibility")
             self.assertEqual(status.count("Expressive.tile("), 1)
             self.assertEqual(re.findall(r"R.drawable.ic_route_(\w+)", status), ["off", "left", "right"])
@@ -182,12 +187,21 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(manifest.get("package"), "com.hezric.headphonebadge")
         self.assertEqual(manifest.get(ANDROID_NS + "versionCode"), "3")
         self.assertEqual(manifest.get(ANDROID_NS + "versionName"), "0.1.2")
-        self.assertNotIn("android.permission.INTERNET", [
+        permissions = {
             node.get(ANDROID_NS + "name") for node in manifest.findall("uses-permission")
-        ])
-        self.assertNotIn("android.permission.DUMP", [
-            node.get(ANDROID_NS + "name") for node in manifest.findall("uses-permission")
-        ])
+        }
+        self.assertEqual(permissions, {
+            "android.permission.BLUETOOTH_CONNECT",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            "moe.shizuku.manager.permission.API_V23",
+        })
+        activities = {
+            node.get(ANDROID_NS + "name"): node for node in manifest.findall("application/activity")
+        }
+        self.assertEqual(activities[".SoundGuardActivity"].get(ANDROID_NS + "exported"), "false")
+        self.assertEqual(activities[".SoundGuardActivity"].get(ANDROID_NS + "theme"),
+                         "@style/Theme.Earshot")
         receivers = {r.get(ANDROID_NS + "name"): r for r in manifest.findall("application/receiver")}
         control = receivers.get(".ConfigBroadcast")
         self.assertIsNotNone(control)
@@ -211,29 +225,80 @@ class ResourceTests(unittest.TestCase):
         self.assertEqual(findings, [])
 
     def test_ui_gate_scenario_ids(self):
-        scenario = json.loads((ROOT / "tests/ui_gate/scenario.json").read_text("utf8"))
         ids = {
             node.get("name")
             for node in ElementTree.parse(ROOT / "res/values/ids.xml").getroot()
             if node.get("type") == "id"
         }
-        anchors = {anchor["id"]: anchor for anchor in scenario["anchors"]}
-        self.assertLessEqual(set(anchors), ids)
-        for name in ("guard_mute", "guard_limit", "guard_trigger_label",
-                     "guard_target_label"):
-            self.assertEqual(anchors[name]["max_lines"], 1)
         config = set((ROOT / "tools/ui_gate_resources.cfg").read_text("utf8").splitlines())
-        self.assertLessEqual({"id/" + anchor + "#no_collapse" for anchor in anchors}, config)
+        scenarios = {
+            "main": json.loads((ROOT / "tests/ui_gate/scenario.json").read_text("utf8")),
+            "sound_guard": json.loads((ROOT / "tests/ui_gate/sound_guard.json").read_text("utf8")),
+        }
+        for label, scenario in scenarios.items():
+            with self.subTest(scenario=label):
+                anchors = {anchor["id"]: anchor for anchor in scenario["anchors"]}
+                self.assertLessEqual(set(anchors), ids)
+                self.assertLessEqual(
+                    {"id/" + anchor + "#no_collapse" for anchor in anchors}, config)
+                self.assertEqual(scenario["target_package"], "com.hezric.headphonebadge")
+                self.assertNotEqual(scenario["target_package"], scenario["test_package"])
+                self.assertEqual(scenario["activity"], "com.hezric.headphonebadge.Refresh")
+        for name in ("guard_title", "guard_summary", "backup_title"):
+            self.assertEqual(scenarios["main"]["anchors"][
+                [a["id"] for a in scenarios["main"]["anchors"]].index(name)]["max_lines"], 1)
+        sound_anchors = {anchor["id"]: anchor for anchor in scenarios["sound_guard"]["anchors"]}
+        self.assertIn("guard_back", sound_anchors)
+        self.assertEqual(sound_anchors["guard_back"]["kind"], "view")
+        for name in ("guard_page_title", "guard_mute", "guard_mute_detail",
+                     "guard_limit", "guard_limit_detail", "guard_trigger_label",
+                     "guard_trigger_value", "guard_target_label", "guard_target_value",
+                     "guard_cap", "guard_cap_detail", "guard_cap_label", "guard_cap_value"):
+            self.assertEqual(sound_anchors[name]["max_lines"], 1, name)
         self.assertLessEqual({
             "string/" + name + "#no_collapse"
             for name in ("app", "waiting", "hint", "icons", "standard", "buds",
-                         "guard_title", "guard_mute", "guard_limit", "guard_trigger",
-                         "guard_target")
+                         "back", "section_settings", "backup_title",
+                         "guard_title", "guard_summary_on", "guard_summary_off",
+                         "guard_mute", "guard_mute_detail", "guard_limit",
+                         "guard_limit_detail", "guard_trigger", "guard_target",
+                         "guard_cap", "guard_cap_detail", "guard_cap_limit")
         }, config)
-        self.assertEqual(scenario["target_package"], "com.hezric.headphonebadge")
-        self.assertNotEqual(scenario["target_package"], scenario["test_package"])
         self.assertTrue((ROOT / "tests/ui_gate/com/hezric/earshot/gate"
                          / "EarshotGateInstrumentation.java").is_file())
+
+    def test_emulator_profile_name(self):
+        import importlib.util
+
+        profile = json.loads((ROOT / "qa/emulator.json").read_text("utf8"))
+        self.assertEqual(profile["name"], "Earshot")
+        runner = (ROOT / "tools/run_ui_gate.py").read_text("utf8")
+        self.assertIn("ANDROID_AVD_HOME", runner)
+        self.assertIn("TemporaryDirectory", runner)
+        self.assertNotIn("Earshot_UI", runner)
+        spec = importlib.util.spec_from_file_location(
+            "earshot_run_ui_gate", ROOT / "tools/run_ui_gate.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.gate_spec(ROOT / "qa/emulator.json")["name"], "Earshot")
+        with tempfile.TemporaryDirectory() as tmp:
+            wrong = Path(tmp) / "emulator.json"
+            wrong.write_text(json.dumps({**profile, "name": "Earshot_UI"}), "utf8")
+            with self.assertRaises(SystemExit):
+                module.gate_spec(wrong)
+    def test_sound_guard_subpage_source(self):
+        source = (ROOT / "SoundGuardActivity.java").read_text("utf8")
+        self.assertIn("implements Expressive.BluePalette", source)
+        self.assertIn("R.id.guard_back", source)
+        self.assertIn("R.id.guard_mute_detail", source)
+        self.assertIn("R.id.guard_limit_detail", source)
+        self.assertIn("R.id.guard_cap", source)
+        self.assertIn("R.id.guard_cap_label", source)
+        self.assertIn("R.string.guard_cap_limit", source)
+        self.assertIn("Protection.CAP_STEP", source)
+        self.assertIn("Earshot.audioReconcile", source)
+        self.assertIn("setDecorFitsSystemWindows(false)", source)
+        self.assertTrue((ROOT / "res/drawable/ic_guard_back.xml").is_file())
 
     def test_shared_ui_resources_removed(self):
         for relative in (

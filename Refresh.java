@@ -31,7 +31,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
     private AdaptiveScreen screen;
     private LinearLayout column,coverFooter;
     private DeviceArt art;
-    private TextView status,title,hint,settingsHeading;
+    private TextView status,title,hint;
     private View footerGap;
     private Dialog panel;
     private LinearLayout allRows,preview;
@@ -160,7 +160,6 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         buildProtection();
         screen.pinFooter();
         footerGap=column.getChildAt(column.getChildCount()-1);
-        column.addView(settingsHeading,-1,-2);
         LinearLayout footer=Expressive.footer(column,getString(R.string.backup_title),getString(R.string.import_action),
                 ()->launchTransfer(false),getString(R.string.export_action),()->
                 new AlertDialog.Builder(this).setMessage(R.string.backup_detail)
@@ -170,6 +169,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
                     Identity.VERSION,getString(R.string.about_detail),R.mipmap.ic_launcher,
                     "https://github.com/Hezric/Earshot",
                     getString(R.string.close),getString(R.string.no_browser)));
+        ((ViewGroup)footer.getChildAt(0)).getChildAt(0).setId(R.id.backup_title);
         coverFooter.removeAllViews();
         coverFooter.setVisibility(wide?View.GONE:View.VISIBLE);
         if(!wide){
@@ -193,12 +193,8 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         appTitle.setId(R.id.app_title);
         appTitle.setTextSize(23);
         appTitle.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
-        settingsHeading=label(getString(R.string.section_settings),16,com.hezric.sill.R.color.sill_ink,true);
-        settingsHeading.setAccessibilityHeading(true);
-        settingsHeading.setGravity(Gravity.CENTER_VERTICAL);
-        settingsHeading.setMinimumHeight(dp(44));
-        settingsHeading.setPadding(dp(4),0,0,0);
-        screen.settingsAction(header,getString(R.string.section_settings),settingsHeading);
+        // The sheet header carries Settings on compact screens; the wide pane has no standalone heading.
+        screen.settingsAction(header,getString(R.string.section_settings),new View(this));
         hero=new LinearLayout(this);
         hero.setOrientation(LinearLayout.VERTICAL);
         stage.addView(hero,-1,-2);
@@ -371,49 +367,39 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
 
     void buildProtection(){
         Protection protection=ProtectionStore.load(this);
-        Protection[] current={protection};
-        TextView heading=label(getString(R.string.guard_title),16,com.hezric.sill.R.color.sill_ink,true);
-        heading.setId(R.id.guard_title);
-        heading.setPadding(dp(4),0,dp(4),0);
-        heading.setAccessibilityHeading(true);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setMinimumHeight(dp(wide?48:38));
-        addPlain(column,heading,0);
-        Switch mute=Expressive.toggle(column,getString(R.string.guard_mute),protection.muteOnDisconnect,checked->{
-            current[0]=current[0].withMute(checked);
-            saveProtection(current[0]);
-        });
-        mute.setId(R.id.guard_mute);
-        Switch limit=Expressive.toggle(column,getString(R.string.guard_limit),protection.limitOnConnect,checked->{
-            current[0]=current[0].withLimit(checked);
-            saveProtection(current[0]);
-        });
-        limit.setId(R.id.guard_limit);
-        Expressive.StepperRow trigger=Expressive.stepperRow(column,getString(R.string.guard_trigger),
-                Protection.MIN_TRIGGER,Protection.MAX_TRIGGER,protection.triggerPercent,true,false,value->{
-            current[0]=current[0].withTrigger(value);
-            saveProtection(current[0]);
-        });
-        identifyStepper(trigger,R.id.guard_trigger_label,R.id.guard_trigger_value);
-        Expressive.StepperRow target=Expressive.stepperRow(column,getString(R.string.guard_target),
-                Protection.MIN_TARGET,Protection.MAX_TARGET,protection.targetPercent,false,true,value->{
-            current[0]=current[0].withTarget(value);
-            saveProtection(current[0]);
-        });
-        identifyStepper(target,R.id.guard_target_label,R.id.guard_target_value);
+        int active=protection.activeCount();
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(54));
+        row.setPadding(dp(13),0,dp(13),0);
+        row.setId(R.id.guard_entry);
+        Expressive.groupSurface(row,true,true);
+        TypedValue background=new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground,background,true);
+        row.setForeground(getDrawable(background.resourceId));
+        row.setClipToOutline(true);
+        row.setClickable(true);
+        row.setFocusable(true);
+        addPlain(column,row,dp(10));
+        TextView title=label(getString(R.string.guard_title),16,com.hezric.sill.R.color.sill_ink,true);
+        title.setId(R.id.guard_title);
+        title.setMaxLines(1);
+        row.addView(title,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
+        TextView summary=label(active==0?getString(R.string.guard_summary_off)
+                :getString(R.string.guard_summary_on,active),14,com.hezric.sill.R.color.sill_ink_variant,false);
+        summary.setId(R.id.guard_summary);
+        summary.setGravity(Gravity.CENTER_VERTICAL);
+        summary.setMaxLines(1);
+        summary.setFontFeatureSettings("tnum");
+        android.graphics.drawable.Drawable chevron=getDrawable(com.hezric.sill.R.drawable.sill_chevron).mutate();
+        chevron.setTint(color(com.hezric.sill.R.color.sill_ink_variant));
+        summary.setCompoundDrawablesRelativeWithIntrinsicBounds(null,null,chevron,null);
+        summary.setCompoundDrawablePadding(dp(4));
+        row.addView(summary,new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.setOnClickListener(v->startActivity(new Intent(this,SoundGuardActivity.class)));
     }
-
-    // Sill's StepperRow keeps the label first, then minus, value and plus in the steps group.
-    static void identifyStepper(Expressive.StepperRow row,int labelId,int valueId){
-        row.getChildAt(0).setId(labelId);
-        ((ViewGroup)row.getChildAt(1)).getChildAt(1).setId(valueId);
-    }
-
-    void saveProtection(Protection value){
-        if(!ProtectionStore.save(this,value))
-            Toast.makeText(this,R.string.choice_failed,Toast.LENGTH_SHORT).show();
-    }
-
     void buildDevices(Badge.Output now){
         LinearLayout line=heading(R.string.section_devices);
         remembered=devices.paired();

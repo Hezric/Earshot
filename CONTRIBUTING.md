@@ -56,9 +56,10 @@ starts its shell service. Choose **Right** in Earshot and grant access in
 Shizuku to test the native icon.
 
 The offline checks run the shared UI lint on Earshot's resources. The
-four-form geometry gate validates Earshot's main screen and Sound guard
-controls on the closed cover and open inner display in light and dark mode.
-Build the unsigned APK, then write the report outside the checkout:
+four-form geometry gate validates Earshot's main screen and standalone Sound
+guard page on the closed cover and open inner display in light and dark mode,
+for eight cells in total. Build the unsigned APK, then write the report
+outside the checkout:
 
 ```sh
 python vendor/sill/tools/ui_lint.py res debug/res
@@ -67,14 +68,15 @@ python tools/run_ui_gate.py --out-dir <report-directory>
 
 The gate signs temporary copies with a throwaway certificate and leaves the
 built APK untouched. The instrumentation checks anchored labels against
-Earshot's localized string resources, so the same scenario works in either
+Earshot's localized string resources, so the same scenarios work in either
 system locale. It captures each cell's screenshot before returning because
 Android force-stops the target package when instrumentation ends; Sill still
-validates the image and composes the matrix. The runner derives a dedicated
-`<name>_UI` AVD from the profile so manual Shizuku QA data stays separate. Stop
-other emulator runs first; the gate refuses a target AVD that is already
-running or already contains the app or test packages. Keep generated PNG and
-JSON report files out of Git.
+validates the image and composes each four-cell matrix. The runner uses the
+single `Earshot` profile inside a temporary isolated `ANDROID_AVD_HOME` and
+deletes it on exit, so the global `~/.android/avd` directory never gains a
+suffixed AVD. Stop other emulator runs first; the gate refuses a target AVD
+that is already running or already contains the app or test packages. Keep
+generated PNG and JSON report files out of Git.
 
 ## Release signing
 

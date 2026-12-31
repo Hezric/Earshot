@@ -27,7 +27,13 @@ class AudioGuardChecks {
     }
 
     private static Protection settings(boolean mute, boolean limit, int trigger, int target) {
-        return new Protection(mute, limit, trigger, target);
+        return new Protection(mute, limit, trigger, target,
+                Protection.DEFAULT_CAP, Protection.DEFAULT_CAP_PERCENT);
+    }
+
+    private static Protection capSettings(boolean mute, boolean limit, int trigger, int target,
+                                           boolean cap, int capPercent) {
+        return new Protection(mute, limit, trigger, target, cap, capPercent);
     }
 
     private static AudioGuard.Action route(AudioGuard guard, AudioGuard.Route route,
@@ -251,14 +257,32 @@ class AudioGuardChecks {
         Protection defaults = Protection.DEFAULTS;
         check(defaults.muteOnDisconnect && defaults.limitOnConnect,
                 "sound guard defaults are enabled");
+        check(!defaults.capOnBluetooth, "volume cap is off by default");
         check(defaults.triggerPercent == 100 && defaults.targetPercent == 20,
                 "sound guard defaults are 100 to 20");
-        Protection rounded = settings(false, true, 85, 15);
+        check(defaults.capPercent == 60, "volume cap defaults to 60 percent");
+        check(defaults.activeCount() == 2, "default active guard count is two");
+        Protection rounded = capSettings(false, true, 85, 15, true, 45);
+        check(rounded.activeCount() == 2, "cap counts as one active guard");
         check(Protection.fromMap(rounded.toMap()).equals(rounded), "protection map round trips");
         check(rounded.withMute(true).muteOnDisconnect, "mute copy");
         check(!rounded.withLimit(false).limitOnConnect, "limit copy");
         check(rounded.withTrigger(90).triggerPercent == 90, "trigger copy");
         check(rounded.withTarget(10).targetPercent == 10, "target copy");
+        check(rounded.withCap(false).capOnBluetooth == false, "cap copy");
+        check(rounded.withCapPercent(70).capPercent == 70, "cap percent copy");
+        Map<String, Object> legacyProtection = new TreeMap<>();
+        legacyProtection.put("muteOnDisconnect", false);
+        legacyProtection.put("limitOnConnect", true);
+        legacyProtection.put("triggerPercent", 85);
+        legacyProtection.put("targetPercent", 15);
+        Protection legacy = Protection.fromMap(legacyProtection);
+        check(legacy.muteOnDisconnect == false && legacy.limitOnConnect,
+                "legacy protection keeps its switches");
+        check(legacy.triggerPercent == 85 && legacy.targetPercent == 15,
+                "legacy protection keeps its thresholds");
+        check(!legacy.capOnBluetooth && legacy.capPercent == 60,
+                "legacy protection defaults the volume cap");
         Map<String, Object> oldBackup = new TreeMap<>();
         Map<String, Object> devices = new TreeMap<>();
         String address = address(0xF1, 1);
@@ -331,12 +355,142 @@ class AudioGuardChecks {
         Map<String, Object> highTargetBackup = new TreeMap<>(oldBackup);
         highTargetBackup.put("protection", highTarget);
         checkRejected(() -> EarshotSettings.parse(highTargetBackup), "reject high target");
-        checkRejected(() -> new Protection(true, true, Protection.MIN_TRIGGER - 1, 0),
+        checkRejected(() -> settings(true, true, Protection.MIN_TRIGGER - 1, 0),
                 "constructor rejects low trigger");
-        checkRejected(() -> new Protection(true, true, 100, Protection.MAX_TARGET + 1),
+        checkRejected(() -> settings(true, true, 100, Protection.MAX_TARGET + 1),
                 "constructor rejects high target");
+        Map<String, Object> missingCap = new TreeMap<>();
+        missingCap.put("devices", devices);
+        Map<String, Object> partialCap = new TreeMap<>(rounded.toMap());
+        partialCap.remove("capPercent");
+        missingCap.put("protection", partialCap);
+        checkRejected(() -> EarshotSettings.parse(missingCap),
+                "reject protection missing capPercent");
+        Map<String, Object> badCapSwitch = new TreeMap<>(rounded.toMap());
+        badCapSwitch.put("capOnBluetooth", "true");
+        Map<String, Object> badCapSwitchBackup = new TreeMap<>(oldBackup);
+        badCapSwitchBackup.put("protection", badCapSwitch);
+        checkRejected(() -> EarshotSettings.parse(badCapSwitchBackup),
+                "reject non-boolean capOnBluetooth");
+        Map<String, Object> fractionalCap = new TreeMap<>(rounded.toMap());
+        fractionalCap.put("capPercent", 60.5d);
+        Map<String, Object> fractionalCapBackup = new TreeMap<>(oldBackup);
+        fractionalCapBackup.put("protection", fractionalCap);
+        checkRejected(() -> EarshotSettings.parse(fractionalCapBackup),
+                "reject fractional capPercent");
+        for (int invalid : new int[]{Protection.MIN_CAP - 5, Protection.MAX_CAP + 5, 63}) {
+            Map<String, Object> badCap = new TreeMap<>(rounded.toMap());
+            badCap.put("capPercent", invalid);
+            Map<String, Object> backup = new TreeMap<>(oldBackup);
+            backup.put("protection", badCap);
+            checkRejected(() -> EarshotSettings.parse(backup),
+                    "reject invalid capPercent " + invalid);
+        }
+        checkRejected(() -> capSettings(true, true, 100, 20, true, 63),
+                "constructor rejects cap percent outside five point steps");
     }
 
+    private static void capEnforcementMatrix() {
+        String a = address(0xA3, 1);
+        Protection capOn = capSettings(true, false, 100, 20, true, 60);
+        AudioGuard connect = new AudioGuard();
+        AudioGuard.Action capped = route(connect, AudioGuard.Route.bluetooth(a), 15, 15, capOn);
+        check(capped.type == AudioGuard.ActionType.LOWER && capped.index == 9,
+                "connect above the cap lowers to the cap when connect lowering is off");
+        AudioGuard.Action repeatedCapped = route(connect, AudioGuard.Route.bluetooth(a), 15, 15, capOn);
+        check(repeatedCapped.type == AudioGuard.ActionType.LOWER && repeatedCapped.index == 9,
+                "same-device route callback still enforces the cap");
+        AudioGuard repeated = new AudioGuard();
+        route(repeated, AudioGuard.Route.bluetooth(a), 6, 15, capOn);
+        AudioGuard.Action enforced = repeated.enforceCap(AudioGuard.Route.bluetooth(a), 15, 15, capOn);
+        check(enforced.type == AudioGuard.ActionType.LOWER && enforced.index == 9,
+                "active Bluetooth volume above the cap is lowered");
+        check(none(repeated.enforceCap(AudioGuard.Route.bluetooth(a), 9, 15, capOn)),
+                "volume at the cap is left alone");
+        check(none(repeated.enforceCap(AudioGuard.Route.bluetooth(a), 4, 15, capOn)),
+                "volume below the cap is left alone");
+        check(none(repeated.enforceCap(AudioGuard.Route.SPEAKER, 15, 15, capOn)),
+                "speaker playback is never capped");
+        check(none(repeated.enforceCap(AudioGuard.Route.OTHER, 15, 15, capOn)),
+                "wired playback is never capped");
+        check(none(repeated.enforceCap(AudioGuard.Route.NONE, 15, 15, capOn)),
+                "missing route is never capped");
+
+        Protection capOff = capSettings(true, false, 100, 20, false, 60);
+        AudioGuard off = new AudioGuard();
+        check(route(off, AudioGuard.Route.bluetooth(a), 6, 15, capOff).type
+                == AudioGuard.ActionType.NONE, "cap switch off leaves connect quiet");
+        check(none(off.enforceCap(AudioGuard.Route.bluetooth(a), 15, 15, capOff)),
+                "cap switch off ignores high Bluetooth volume");
+
+        Protection both = capSettings(true, true, 100, 50, true, 20);
+        AudioGuard synergy = new AudioGuard();
+        AudioGuard.Action lowered = route(synergy, AudioGuard.Route.bluetooth(a), 15, 15, both);
+        check(lowered.type == AudioGuard.ActionType.LOWER && lowered.index == 3,
+                "connect lowering never leaves volume above the cap");
+        Protection normalTarget = capSettings(true, true, 100, 20, true, 60);
+        AudioGuard normal = new AudioGuard();
+        AudioGuard.Action safe = route(normal, AudioGuard.Route.bluetooth(a), 15, 15, normalTarget);
+        check(safe.type == AudioGuard.ActionType.LOWER && safe.index == 3,
+                "connect lowering to a lower target wins over the cap");
+        check(AudioGuard.capIndex(15, 60) == 9, "cap index floors sixty percent of fifteen");
+        check(AudioGuard.capIndex(15, 20) == 3, "cap index floors twenty percent of fifteen");
+        check(none(normal.enforceCap(AudioGuard.Route.bluetooth(a), 15, 0, capOn)),
+                "unknown volume range skips the cap");
+    }
+
+    private static void capVolumeChangesAndPrime() {
+        String a = address(0xA4, 1);
+        FakeHost host = new FakeHost();
+        host.now = 1000L;
+        host.route = AudioGuard.Route.bluetooth(a);
+        host.volume = 15;
+        host.settings = capSettings(true, true, 100, 20, true, 60);
+        AudioSafetyEngine engine = new AudioSafetyEngine(host);
+        engine.restore(AudioGuard.Route.NONE);
+        engine.prime();
+        check(host.volume == 9 && host.sets == 1,
+                "priming enforces the cap on an already connected Bluetooth route");
+        host.volume = 15;
+        engine.volumeChanged();
+        check(host.volume == 9 && host.sets == 2,
+                "later manual raise above the cap is pulled back");
+        host.volume = 15;
+        engine.volumeChanged();
+        check(host.volume == 9 && host.sets == 3,
+                "repeated raises above the cap are each pulled back");
+        host.volume = 6;
+        engine.volumeChanged();
+        check(host.volume == 6 && host.sets == 3,
+                "manual volume below the cap is untouched");
+        host.settings = capSettings(true, true, 100, 20, false, 60);
+        host.volume = 15;
+        engine.volumeChanged();
+        check(host.volume == 15 && host.sets == 3,
+                "turning the cap off stops enforcement");
+        host.settings = capSettings(true, true, 100, 20, true, 40);
+        host.volume = 12;
+        engine.reconcile();
+        check(host.volume == 6 && host.sets == 4,
+                "changing the cap below the current volume lowers immediately");
+
+        FakeHost speaker = new FakeHost();
+        speaker.now = 2000L;
+        speaker.route = AudioGuard.Route.SPEAKER;
+        speaker.volume = 15;
+        speaker.settings = capSettings(true, true, 100, 20, true, 60);
+        AudioSafetyEngine speakerEngine = new AudioSafetyEngine(speaker);
+        speakerEngine.restore(AudioGuard.Route.NONE);
+        speakerEngine.prime();
+        speakerEngine.volumeChanged();
+        check(speaker.volume == 15 && speaker.sets == 0,
+                "phone speaker playback is never capped");
+        speaker.route = AudioGuard.Route.OTHER;
+        speaker.volume = 15;
+        speakerEngine.volumeChanged();
+        check(speaker.volume == 15 && speaker.sets == 0,
+                "wired output playback is never capped");
+    }
     private static void routeClassification() {
         check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), "A2DP is Bluetooth media");
         check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_HEADSET), "LE headset is Bluetooth media");
@@ -584,6 +738,8 @@ class AudioGuardChecks {
         unrelatedBluetoothBroadcastPreservesPendingMute();
         disablingGuardCancelsPendingMute();
         connectedBluetoothManualSpeakerStaysUnmuted();
+        capEnforcementMatrix();
+        capVolumeChangesAndPrime();
         System.out.println("Audio guard checks: " + checks + " passed");
     }
 }

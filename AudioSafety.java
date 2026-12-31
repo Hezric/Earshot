@@ -3,8 +3,10 @@ package com.hezric.headphonebadge;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
@@ -22,11 +24,22 @@ final class AudioSafety {
     private static final String STATE = "audio_route";
     private static final String KEY_KIND = "kind";
     private static final String KEY_ADDRESS = "address";
+    // Hidden platform broadcast/extras not exposed in the public SDK stubs.
+    private static final String VOLUME_CHANGED_ACTION = "android.media.VOLUME_CHANGED_ACTION";
+    private static final String EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE";
     private final Context context;
     private final AudioManager audio;
     private final Handler main;
     private final AudioSafetyEngine engine;
     private final Runnable prime;
+    private final BroadcastReceiver volumeChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context sender, Intent intent) {
+            if (intent == null || !VOLUME_CHANGED_ACTION.equals(intent.getAction())) return;
+            int stream = intent.getIntExtra(EXTRA_VOLUME_STREAM_TYPE, -1);
+            if (stream != AudioManager.STREAM_MUSIC) return;
+            engine.volumeChanged();
+        }
+    };
 
     AudioSafety(Context context) {
         this.context = context.getApplicationContext();
@@ -35,6 +48,12 @@ final class AudioSafety {
         engine = new AudioSafetyEngine(new Host());
         engine.restore(loadRoute());
         prime = engine::prime;
+        IntentFilter volumeFilter = new IntentFilter(VOLUME_CHANGED_ACTION);
+        if (Build.VERSION.SDK_INT >= 33) {
+            this.context.registerReceiver(volumeChanges, volumeFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            this.context.registerReceiver(volumeChanges, volumeFilter);
+        }
         main.postDelayed(prime, PRIME_MS);
     }
 

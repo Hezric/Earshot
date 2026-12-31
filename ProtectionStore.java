@@ -10,6 +10,8 @@ final class ProtectionStore {
     private static final String LIMIT = "limitOnConnect";
     private static final String TRIGGER = "triggerPercent";
     private static final String TARGET = "targetPercent";
+    private static final String CAP = "capOnBluetooth";
+    private static final String CAP_PERCENT = "capPercent";
 
     private ProtectionStore() {}
 
@@ -20,7 +22,9 @@ final class ProtectionStore {
                     prefs.getBoolean(MUTE, Protection.DEFAULT_MUTE),
                     prefs.getBoolean(LIMIT, Protection.DEFAULT_LIMIT),
                     prefs.getInt(TRIGGER, Protection.DEFAULT_TRIGGER),
-                    prefs.getInt(TARGET, Protection.DEFAULT_TARGET));
+                    prefs.getInt(TARGET, Protection.DEFAULT_TARGET),
+                    prefs.getBoolean(CAP, Protection.DEFAULT_CAP),
+                    prefs.getInt(CAP_PERCENT, Protection.DEFAULT_CAP_PERCENT));
         } catch (RuntimeException invalid) {
             return Protection.DEFAULTS;
         }
@@ -33,6 +37,8 @@ final class ProtectionStore {
                 .putBoolean(LIMIT, value.limitOnConnect)
                 .putInt(TRIGGER, value.triggerPercent)
                 .putInt(TARGET, value.targetPercent)
+                .putBoolean(CAP, value.capOnBluetooth)
+                .putInt(CAP_PERCENT, value.capPercent)
                 .commit();
     }
 }

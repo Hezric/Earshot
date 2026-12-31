@@ -38,6 +38,7 @@ final class AudioSafetyEngine {
         primed = true;
         guard.restore(host.currentRoute());
         host.persist(guard.last());
+        apply(guard.enforceCap(guard.last(), host.volume(), host.maxVolume(), host.settings()));
     }
 
     void routeChanged() {
@@ -48,6 +49,16 @@ final class AudioSafetyEngine {
     void reconcile() {
         if (!primed) return;
         evaluate(host.currentRoute(), true);
+    }
+
+    void volumeChanged() {
+        if (!primed) return;
+        AudioGuard.Route current = host.currentRoute();
+        if (!current.equals(guard.last())) {
+            evaluate(current, false);
+            return;
+        }
+        apply(guard.enforceCap(current, host.volume(), host.maxVolume(), host.settings()));
     }
 
     void onBroadcast(boolean disconnect, String address) {

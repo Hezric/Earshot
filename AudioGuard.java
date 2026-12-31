@@ -85,6 +85,20 @@ final class AudioGuard {
         return (int) Math.max(0, Math.min(max, value));
     }
 
+    /** Ceiling index for a maximum percentage, never above the requested percent. */
+    static int capIndex(int max, int percent) {
+        return targetIndex(max, percent);
+    }
+
+    /** Continuous ceiling while a Bluetooth media route is active. */
+    Action enforceCap(Route current, int volume, int max, Protection settings) {
+        if (current == null || current.kind != Kind.BLUETOOTH) return Action.NONE;
+        if (settings == null) settings = Protection.DEFAULTS;
+        if (!settings.capOnBluetooth || max <= 0 || volume < 0) return Action.NONE;
+        int cap = capIndex(max, settings.capPercent);
+        return volume > cap ? Action.lower(cap) : Action.NONE;
+    }
+
     Action onRoute(Route current, int volume, int max, Protection settings) {
         if (current == null) current = Route.NONE;
         if (settings == null) settings = Protection.DEFAULTS;
@@ -94,11 +108,13 @@ final class AudioGuard {
             boolean same = !wasPending && last.kind == Kind.BLUETOOTH
                     && last.address.equalsIgnoreCase(current.address);
             last = current;
-            if (same || !settings.limitOnConnect || max <= 0 || volume < 0) return Action.NONE;
-            int trigger = thresholdIndex(max, settings.triggerPercent);
-            int target = targetIndex(max, settings.targetPercent);
-            if (volume >= trigger && volume > target) return Action.lower(target);
-            return Action.NONE;
+            if (!same && settings.limitOnConnect && max > 0 && volume >= 0) {
+                int trigger = thresholdIndex(max, settings.triggerPercent);
+                int target = targetIndex(max, settings.targetPercent);
+                if (settings.capOnBluetooth) target = Math.min(target, capIndex(max, settings.capPercent));
+                if (volume >= trigger && volume > target) return Action.lower(target);
+            }
+            return enforceCap(current, volume, max, settings);
         }
         if (current.kind == Kind.SPEAKER && last.kind == Kind.BLUETOOTH) {
             if (settings.muteOnDisconnect) {

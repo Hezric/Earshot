@@ -36,6 +36,8 @@ final class EarshotSettings implements Settings {
             guard.put("limitOnConnect",protection.limitOnConnect);
             guard.put("triggerPercent",protection.triggerPercent);
             guard.put("targetPercent",protection.targetPercent);
+            guard.put("capOnBluetooth",protection.capOnBluetooth);
+            guard.put("capPercent",protection.capPercent);
             JSONObject values=new JSONObject();
             values.put("devices",devices);
             values.put("protection",guard);

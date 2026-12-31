@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "name": "earshot-ui",
+  "name": "earshot-main",
   "target_package": "com.hezric.headphonebadge",
   "test_package": "com.hezric.earshot.gate",
   "instrumentation": "com.hezric.earshot.gate.EarshotGateInstrumentation",
@@ -42,32 +42,12 @@
       "max_lines": 1
     },
     {
-      "id": "guard_mute",
+      "id": "guard_summary",
       "kind": "text",
       "max_lines": 1
     },
     {
-      "id": "guard_limit",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
-      "id": "guard_trigger_label",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
-      "id": "guard_trigger_value",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
-      "id": "guard_target_label",
-      "kind": "text",
-      "max_lines": 1
-    },
-    {
-      "id": "guard_target_value",
+      "id": "backup_title",
       "kind": "text",
       "max_lines": 1
     }
@@ -78,11 +58,8 @@
     ["status_hint", "device_heading"],
     ["device_heading", "device_tile_auto"],
     ["device_tile_auto", "device_tile_earbuds"],
-    ["guard_title", "guard_mute"],
-    ["guard_mute", "guard_limit"],
-    ["guard_limit", "guard_trigger_label"],
-    ["guard_trigger_label", "guard_trigger_value"],
-    ["guard_trigger_value", "guard_target_label"],
-    ["guard_target_label", "guard_target_value"]
+    ["guard_title", "guard_summary"],
+    ["guard_summary", "backup_title"],
+    ["guard_title", "backup_title"]
   ]
 }
