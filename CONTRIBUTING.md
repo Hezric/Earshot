@@ -58,8 +58,9 @@ Shizuku to test the native icon.
 The offline checks run the shared UI lint on Earshot's resources. The
 four-form geometry gate validates Earshot's main screen and Sound guard bottom
 sheet on the closed cover and open inner display in light and dark mode, for
-eight cells in total. Build the unsigned APK, then write the report outside
-the checkout:
+eight cells in total, including the active and retracted shield states and the
+shared 32 dp close circle in its 48 dp target. Build the unsigned APK, then
+write the report outside the checkout:
 
 ```sh
 python vendor/sill/tools/ui_lint.py res debug/res
@@ -72,12 +73,14 @@ Earshot's localized string resources, so the same scenarios work in either
 system locale. It captures each cell's screenshot before returning because
 Android force-stops the target package when instrumentation ends; Sill still
 validates the image and composes each four-cell matrix. The runner uses the
-single `Earshot` profile inside a temporary isolated `ANDROID_AVD_HOME`, a
-private adb server and a high console port (5586 by default), and deletes the
-temporary home on exit, so a running emulator on another port and the global
-`~/.android/avd` directory are not touched. Within its isolated adb server,
-the gate refuses a target AVD that is already running or already contains the
-app or test packages. Keep generated PNG and JSON report files out of Git.
+single `Earshot` profile declared by `qa/project-name` inside a temporary
+isolated `ANDROID_AVD_HOME`, a private adb server and a high console port
+(5586 by default), and deletes the temporary home on exit, so a running
+emulator on another port and the global `~/.android/avd` directory are not
+touched. Sill tracks the started emulator process and port until shutdown is
+confirmed. Within its isolated adb server, the gate refuses a target AVD that
+is already running or already contains the app or test packages. Keep
+generated PNG and JSON report files out of Git.
 
 ## Release signing
 

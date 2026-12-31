@@ -3,10 +3,12 @@ package com.hezric.earshot.gate;
 import android.app.Activity;
 import android.app.Dialog;
 import android.app.Instrumentation;
-import android.app.UiAutomation;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -21,9 +23,6 @@ import android.widget.ImageButton;
 import android.widget.Switch;
 import android.widget.TextView;
 import com.hezric.sill.UiGeometry;
-import java.io.ByteArrayOutputStream;
-import java.io.FileInputStream;
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -55,6 +54,7 @@ public final class EarshotGateInstrumentation extends Instrumentation {
             if (payload == null || payload.isEmpty()) {
                 throw new IllegalArgumentException("missing scenario_b64 instrumentation argument");
             }
+            String screenshotPath = arguments.getString("screenshot_path");
             JSONObject scenario = new JSONObject(new String(
                     Base64.decode(payload, Base64.DEFAULT), StandardCharsets.UTF_8));
             String packageName = scenario.getString("target_package");
@@ -72,7 +72,7 @@ public final class EarshotGateInstrumentation extends Instrumentation {
             JSONObject window = new JSONObject();
             if (soundGuardScene) {
                 merged = inspectSoundGuard(activity, resources, packageName, anchors, pairs,
-                        window);
+                        window, screenshotPath);
             } else {
                 Dialog dialog = null;
                 View mainRoot = activity.getWindow().getDecorView();
@@ -138,6 +138,7 @@ public final class EarshotGateInstrumentation extends Instrumentation {
                     merge(merged, dialogReport[0]);
                 }
                 checkSettingsHeading(activity, dialog, resources, packageName, merged);
+                JSONObject shield = checkMainShield(activity, resources, packageName, dialog, merged);
                 final JSONObject windowResult = window;
                 final Activity windowActivity = activity;
                 runOnMainSync(() -> {
@@ -155,7 +156,8 @@ public final class EarshotGateInstrumentation extends Instrumentation {
                 output.put("anchors", anchorsJson(merged));
                 output.put("overlaps", overlapsJson(merged));
                 output.put("errors", strings(merged.errors));
-                captureCell(activity, dialog);
+                output.put("shield", shield);
+                captureCell(activity, dialog, screenshotPath);
                 result.putString("ui_gate_result", output.toString());
                 finish(merged.ok() ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
                 return;
@@ -189,7 +191,7 @@ public final class EarshotGateInstrumentation extends Instrumentation {
 
     private UiGeometry.Report inspectSoundGuard(final Activity main, Resources resources,
             String packageName, List<UiGeometry.Anchor> anchors, List<String[]> pairs,
-            JSONObject window) throws Exception {
+            JSONObject window, String screenshotPath) throws Exception {
         Dialog[] dialogHolder = new Dialog[1];
         View entry = guardEntry(main, resources, packageName, dialogHolder);
         Dialog guard = openGuardSheet(main, entry);
@@ -210,7 +212,7 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         checkSheetChrome(merged, guard, resources, packageName, density);
         checkNoExplanations(merged, guard, resources, packageName);
         checkDefaultControls(merged, guard, resources, packageName);
-        captureCell(main, guard);
+        captureCell(main, guard, screenshotPath);
         checkSummarySync(merged, main, resources, packageName, dialogHolder, guard);
         return merged;
     }
@@ -305,7 +307,7 @@ public final class EarshotGateInstrumentation extends Instrumentation {
             String packageName, float density) {
         final String title = string(resources, packageName, "guard_title");
         final String close = string(resources, packageName, "close");
-        final int[] metrics = new int[2];
+        final int[] metrics = new int[6];
         final boolean[] found = new boolean[2];
         final String[] description = new String[1];
         runOnMainSync(() -> {
@@ -317,6 +319,29 @@ public final class EarshotGateInstrumentation extends Instrumentation {
                 metrics[0] = button.getWidth();
                 metrics[1] = button.getHeight();
                 description[0] = String.valueOf(button.getContentDescription());
+                if (metrics[0] > 0 && metrics[1] > 0) {
+                    Bitmap bitmap = Bitmap.createBitmap(metrics[0], metrics[1],
+                            Bitmap.Config.ARGB_8888);
+                    button.draw(new Canvas(bitmap));
+                    int left = metrics[0], top = metrics[1], right = -1, bottom = -1;
+                    for (int y = 0; y < metrics[1]; y++) {
+                        for (int x = 0; x < metrics[0]; x++) {
+                            if (Color.alpha(bitmap.getPixel(x, y)) != 0) {
+                                left = Math.min(left, x);
+                                top = Math.min(top, y);
+                                right = Math.max(right, x);
+                                bottom = Math.max(bottom, y);
+                            }
+                        }
+                    }
+                    bitmap.recycle();
+                    if (right >= left && bottom >= top) {
+                        metrics[2] = right - left + 1;
+                        metrics[3] = bottom - top + 1;
+                        metrics[4] = left;
+                        metrics[5] = top;
+                    }
+                }
             }
         });
         if (!found[0]) report.errors.add("Sound guard sheet title missing or repeated");
@@ -329,9 +354,126 @@ public final class EarshotGateInstrumentation extends Instrumentation {
             report.errors.add("Sound guard close touch target is " + metrics[0] + "x" + metrics[1]
                     + " px, expected at least 48dp");
         }
+        float circle = 32f * density;
+        float inset = 8f * density;
+        float tolerance = Math.max(2f, density);
+        if (metrics[2] <= 0 || metrics[3] <= 0
+                || Math.abs(metrics[2] - circle) > tolerance
+                || Math.abs(metrics[3] - circle) > tolerance
+                || Math.abs(metrics[4] - inset) > tolerance
+                || Math.abs(metrics[5] - inset) > tolerance) {
+            report.errors.add("Sound guard close circle is " + metrics[2] + "x" + metrics[3]
+                    + " at " + metrics[4] + "," + metrics[5]
+                    + ", expected 32dp circle inset 8dp in 48dp target");
+        }
         if (!close.equals(description[0])) {
             report.errors.add("Sound guard close content description does not match close label");
         }
+    }
+
+    private JSONObject checkMainShield(Activity main, Resources resources, String packageName,
+            Dialog existing, UiGeometry.Report report) throws Exception {
+        JSONObject evidence = new JSONObject();
+        final View[] art = new View[1];
+        runOnMainSync(() -> {
+            try {
+                Object candidate = field(main, "art");
+                if (candidate instanceof View) art[0] = (View) candidate;
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("cannot read DeviceArt", error);
+            }
+        });
+        if (art[0] == null) {
+            report.errors.add("main badge DeviceArt view missing");
+            return evidence;
+        }
+        readShieldState(art[0], evidence, "default");
+        if (!evidence.optBoolean("default_active", false)) {
+            report.errors.add("shield is not active with default two guards");
+        }
+        if (Math.abs(evidence.optDouble("default_level", 0) - 1d) > 0.001d) {
+            report.errors.add("shield default render level is not fully active");
+        }
+        if (art[0].getWidth() <= 0 || art[0].getHeight() <= 0) {
+            report.errors.add("main badge art has no laid-out size");
+        }
+        evidence.put("art_width", art[0].getWidth());
+        evidence.put("art_height", art[0].getHeight());
+        Dialog[] dialogHolder = {existing};
+        checkSummaryText(report, main, dialogHolder, resources, packageName, 2);
+        View entry = guardEntry(main, resources, packageName, dialogHolder);
+        Dialog guard = openGuardSheet(main, entry);
+        Switch[] controls = switches(guard, resources, packageName);
+        if (!controls[0].isChecked() || !controls[1].isChecked() || controls[2].isChecked()) {
+            report.errors.add("shield check did not start from default guard controls");
+        }
+        clickSwitch(controls[0]);
+        clickSwitch(controls[1]);
+        readShieldState(art[0], evidence, "off");
+        checkSummaryText(report, main, dialogHolder, resources, packageName, 0);
+        if (evidence.optBoolean("off_active", true)) {
+            report.errors.add("shield stays active after all guards are off");
+        }
+        if (Math.abs(evidence.optDouble("off_level", 1) - 0d) > 0.001d) {
+            report.errors.add("shield did not retract after all guards are off");
+        }
+        clickSwitch(controls[0]);
+        clickSwitch(controls[1]);
+        readShieldState(art[0], evidence, "restored");
+        checkSummaryText(report, main, dialogHolder, resources, packageName, 2);
+        if (!evidence.optBoolean("restored_active", false)) {
+            report.errors.add("shield did not return after guards were restored");
+        }
+        if (Math.abs(evidence.optDouble("restored_level", 0) - 1d) > 0.001d) {
+            report.errors.add("shield restored render level is not fully active");
+        }
+        runOnMainSync(guard::cancel);
+        waitForDismiss(guard);
+        readShieldState(art[0], evidence, "dismissed");
+        if (!evidence.optBoolean("dismissed_active", false)) {
+            report.errors.add("shield did not remain active after closing guard sheet");
+        }
+        return evidence;
+    }
+
+    private Switch[] switches(Dialog guard, Resources resources, String packageName) {
+        final Switch[][] found = new Switch[1][];
+        runOnMainSync(() -> {
+            View root = guard.getWindow().getDecorView();
+            Switch[] controls = new Switch[3];
+            String[] ids = {"guard_mute", "guard_limit", "guard_cap"};
+            for (int index = 0; index < ids.length; index++) {
+                View view = findById(root, resources, packageName, ids[index]);
+                if (!(view instanceof Switch)) {
+                    throw new IllegalStateException("missing guard switch " + ids[index]);
+                }
+                controls[index] = (Switch) view;
+            }
+            found[0] = controls;
+        });
+        return found[0];
+    }
+
+    private void clickSwitch(Switch control) {
+        runOnMainSync(control::performClick);
+        waitForIdleSync();
+        SystemClock.sleep(120L);
+        waitForIdleSync();
+    }
+
+    private void readShieldState(View art, JSONObject target, String prefix) throws Exception {
+        final boolean[] active = new boolean[1];
+        final float[] level = new float[1];
+        runOnMainSync(() -> {
+            try {
+                active[0] = (Boolean) field(art, "shieldOn");
+                level[0] = (Float) field(art, "shieldT");
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException("cannot read shield state", error);
+            }
+        });
+        target.put(prefix + "_active", active[0]);
+        target.put(prefix + "_level", Double.parseDouble(Float.toString(level[0])));
     }
 
     private void checkNoExplanations(UiGeometry.Report report, Dialog guard,
@@ -490,7 +632,8 @@ public final class EarshotGateInstrumentation extends Instrumentation {
             report.errors.add("missing main Sound guard summary");
             return;
         }
-        String expected = string(resources, packageName, "guard_summary_on", active);
+        String expected = active == 0 ? string(resources, packageName, "guard_summary_off")
+                : string(resources, packageName, "guard_summary_on", active);
         CharSequence actual = ((TextView) summary).getText();
         if (!expected.contentEquals(actual)) {
             report.errors.add("Sound guard summary is " + actual + ", expected " + expected);
@@ -618,7 +761,8 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         return count;
     }
 
-    private void captureCell(Activity activity, Dialog dialog) throws IOException {
+    private void captureCell(Activity activity, Dialog dialog, String screenshotPath)
+            throws Exception {
         waitForIdleSync();
         final boolean[] focused = new boolean[1];
         runOnMainSync(() -> {
@@ -636,37 +780,18 @@ public final class EarshotGateInstrumentation extends Instrumentation {
         if (!focused[0]) {
             throw new IllegalStateException("Target window lost focus before screenshot");
         }
-        Configuration config = activity.getResources().getConfiguration();
-        String night = nightMode(config);
-        if (!"yes".equals(night) && !"no".equals(night)) {
-            throw new IllegalStateException("Unknown night mode before screenshot");
+        if (screenshotPath == null || screenshotPath.isEmpty()) return;
+        if (!screenshotPath.matches("/data/local/tmp/[A-Za-z0-9_.-]+")) {
+            throw new IllegalArgumentException("invalid screenshot path");
         }
-        Rect bounds = activity.getWindowManager().getCurrentWindowMetrics().getBounds();
-        String cell = (bounds.width() >= 1500 ? "inner" : "cover")
-                + ("yes".equals(night) ? "-dark" : "-light");
-        String remote = "/data/local/tmp/earshot-" + cell + ".png";
-        UiAutomation automation = getUiAutomation();
-        shell(automation, "rm -f " + remote);
-        shell(automation, "screencap -p " + remote);
-        String size = shell(automation, "wc -c " + remote).trim();
-        String[] parts = size.split("\\s+");
-        if (parts.length == 0 || Long.parseLong(parts[0]) <= 0L) {
-            throw new IllegalStateException("Screencap produced no data for " + cell);
-        }
-    }
-
-    private static String shell(UiAutomation automation, String command) throws IOException {
-        ParcelFileDescriptor descriptor = automation.executeShellCommand(command);
-        try (FileInputStream input = new FileInputStream(descriptor.getFileDescriptor())) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[256];
-            int count;
-            while ((count = input.read(buffer)) != -1) {
-                output.write(buffer, 0, count);
+        SystemClock.sleep(500L);
+        ParcelFileDescriptor descriptor = getUiAutomation()
+                .executeShellCommand("screencap -p " + screenshotPath);
+        try (ParcelFileDescriptor.AutoCloseInputStream input =
+                     new ParcelFileDescriptor.AutoCloseInputStream(descriptor)) {
+            while (input.read() != -1) {
+                // Wait until screencap exits and closes the pipe.
             }
-            return output.toString(StandardCharsets.UTF_8.name());
-        } finally {
-            descriptor.close();
         }
     }
 

@@ -596,6 +596,40 @@ class AudioGuardChecks {
                 "imported cap continues guarding later raises above the cap");
     }
 
+    private static void shieldVisualContract() {
+        check(DeviceArt.shieldActive(Protection.DEFAULTS.activeCount()),
+                "default two active guards render the shield");
+        check(DeviceArt.shieldActive(1) && DeviceArt.shieldActive(2) && DeviceArt.shieldActive(3),
+                "one to three active guards render the shield");
+        check(!DeviceArt.shieldActive(0), "zero active guards retract the shield");
+        Protection allOff = new Protection(false, false, 60, 20, false, 60);
+        check(!DeviceArt.shieldActive(allOff.activeCount()),
+                "all guards off retract the shield");
+        check(DeviceArt.SHIELD_GLYPH_HALF <= DeviceArt.SHIELD_HALF_WIDTH,
+                "shield glyph fits inside shield width");
+        check(-DeviceArt.SHIELD_GLYPH_HALF + DeviceArt.SHIELD_GLYPH_SHIFT
+                        > DeviceArt.SHIELD_TOP
+                        && DeviceArt.SHIELD_GLYPH_HALF + DeviceArt.SHIELD_GLYPH_SHIFT
+                        < DeviceArt.SHIELD_BOTTOM,
+                "shield glyph fits inside shield top and bottom with active lift");
+        check(DeviceArt.SHIELD_REST_SCALE > 0f && DeviceArt.SHIELD_REST_SCALE < 1f,
+                "shield retracts with a subtle scale");
+        check(DeviceArt.SHIELD_HALF_WIDTH <= 155f
+                        && DeviceArt.SHIELD_TOP >= -120f && DeviceArt.SHIELD_BOTTOM <= 120f,
+                "shield stays inside the art viewport");
+        check(DeviceArt.iconIndex(Contour.OFF) == 0,
+                "waiting state uses the centered earbuds silhouette");
+        boolean[] seen = new boolean[Forms.UI_ICONS.length];
+        for (int form = 0; form < Forms.IDS.length; form++) {
+            int index = DeviceArt.iconIndex(form);
+            check(index >= 0 && index < Forms.UI_ICONS.length,
+                    "device form maps to a shield glyph icon");
+            seen[index] = true;
+        }
+        seen[DeviceArt.iconIndex(Contour.OFF)] = true;
+        for (boolean mapped : seen) check(mapped, "every device glyph is reachable with the shield");
+    }
+
     private static void routeClassification() {
         check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), "A2DP is Bluetooth media");
         check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_HEADSET), "LE headset is Bluetooth media");
@@ -848,6 +882,7 @@ class AudioGuardChecks {
         capVolumeChangesAndPrime();
         capSkipsUnconfirmedRoute();
         importedCapBackupReconcilesAudio();
+        shieldVisualContract();
         System.out.println("Audio guard checks: " + checks + " passed");
     }
 }

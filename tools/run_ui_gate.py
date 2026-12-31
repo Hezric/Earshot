@@ -69,22 +69,14 @@ def load_ui_gate():
     return module
 
 
-def capture_instrumented(tools, serial, destination):
-    destination = Path(destination)
-    cell = destination.stem
-    remote = f"/data/local/tmp/earshot-{cell}.png"
-    adb = str(tools["adb"])
-    pulled = subprocess.run(
-        [adb, "-s", serial, "pull", remote, str(destination)],
-        capture_output=True, text=True, timeout=60,
-    )
-    if pulled.returncode != 0 or not destination.is_file():
-        raise RuntimeError(
-            f"missing in-app screenshot for {cell}: {pulled.stderr.strip() or pulled.stdout.strip()}"
-        )
-    subprocess.run([adb, "-s", serial, "shell", "rm", "-f", remote],
-                   capture_output=True, text=True, timeout=30)
-    return destination.read_bytes()
+def project_name():
+    path = ROOT / "qa/project-name"
+    if not path.is_file():
+        raise SystemExit("Missing qa/project-name declaration")
+    name = path.read_text("utf8").strip()
+    if not name or any(ch.isspace() for ch in name):
+        raise SystemExit("qa/project-name must contain one project name")
+    return name
 
 
 def parser():
@@ -105,9 +97,10 @@ def parser():
 
 
 def gate_spec(raw):
+    expected = project_name()
     spec = json.loads(Path(raw).read_text("utf8"))
-    if spec.get("name") != "Earshot":
-        raise SystemExit("emulator spec must use the Earshot AVD name")
+    if spec.get("name") != expected:
+        raise SystemExit(f"emulator spec must use the {expected} AVD name")
     return spec
 
 
@@ -148,6 +141,7 @@ def run_scenario(gate, args, spec_path, scenario_path, out_dir):
         "--test-source", str(args.test_source),
         "--scenario", str(scenario_path),
         "--out-dir", str(out_dir),
+        "--expected-name", project_name(),
     ]
     if args.sdk is not None:
         command.extend(["--sdk", str(args.sdk)])
@@ -158,12 +152,7 @@ def run_scenario(gate, args, spec_path, scenario_path, out_dir):
     if args.allow_software_gpu:
         command.append("--allow-software-gpu")
     gate_args = gate.build_parser().parse_args(command)
-    original = gate.capture_screenshot
-    gate.capture_screenshot = capture_instrumented
-    try:
-        return gate.run_gate(gate_args)
-    finally:
-        gate.capture_screenshot = original
+    return gate.run_gate(gate_args)
 
 
 def free_port():

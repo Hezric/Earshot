@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 EARSHOT_STATUS_ICONS = ("audio", "car", "earbuds", "headphones", "neckband", "openear", "speaker")
 EARSHOT_STATUS_CANVAS_DP = 14.857143  # 39 px at 420 dpi; 24 dp (63 px) doubles the One UI shade shadow
-SILL_COMMIT = "68f0e006dc23822bc23c70f6b0e842ecbce60530"
+SILL_COMMIT = "1677ca827273872ae28188e72440d16d5b75772b"
 
 def earshot_canvas_errors(earshot):
     drawable = Path(earshot) / "res/drawable"
@@ -281,23 +281,54 @@ class ResourceTests(unittest.TestCase):
 
         profile = json.loads((ROOT / "qa/emulator.json").read_text("utf8"))
         self.assertEqual(profile["name"], "Earshot")
+        declaration = (ROOT / "qa/project-name").read_text("utf8")
+        self.assertEqual(declaration, "Earshot\n")
         runner = (ROOT / "tools/run_ui_gate.py").read_text("utf8")
         self.assertIn("ANDROID_AVD_HOME", runner)
         self.assertIn("ANDROID_ADB_SERVER_PORT", runner)
         self.assertIn("ADB_LOCAL_TRANSPORT_MAX_PORT", runner)
         self.assertIn("TemporaryDirectory", runner)
+        self.assertIn("--expected-name", runner)
         self.assertIn("default=5586", runner)
         self.assertNotIn("Earshot_UI", runner)
+        self.assertNotIn("gate.capture_screenshot", runner)
         spec = importlib.util.spec_from_file_location(
             "earshot_run_ui_gate", ROOT / "tools/run_ui_gate.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(module.gate_spec(ROOT / "qa/emulator.json")["name"], "Earshot")
+        self.assertEqual(module.project_name(), "Earshot")
         with tempfile.TemporaryDirectory() as tmp:
             wrong = Path(tmp) / "emulator.json"
             wrong.write_text(json.dumps({**profile, "name": "Earshot_UI"}), "utf8")
             with self.assertRaises(SystemExit):
                 module.gate_spec(wrong)
+
+    def test_shield_visual_sources(self):
+        art = (ROOT / "DeviceArt.java").read_text("utf8")
+        for token in ("shieldShape", "quadTo(0,53,-5,50)", "quadTo(43,32,5,50)",
+                      "SHIELD_HALF_WIDTH", "SHIELD_GLYPH_SHIFT", "SHIELD_REST_SCALE",
+                      "shieldOn", "shieldT", "shieldChange", "sill_on_primary",
+                      "setShield", "areAnimatorsEnabled()", "previous.draw(canvas)"):
+            self.assertIn(token, art)
+        ui = (ROOT / "Refresh.java").read_text("utf8")
+        self.assertIn("art.setShield(DeviceArt.shieldActive(ProtectionStore.load(this).activeCount()));",
+                      ui)
+        self.assertIn("art.bind(current==null?Contour.OFF:Forms.index(current.form));", ui)
+        for path, phrase in ((ROOT / "README.md", "a shield sits behind the main badge silhouette"),
+                             (ROOT / "README.zh-CN.md", "设备剪影后会叠出一面盾牌"),
+                             (ROOT / "docs/features/badge.md",
+                              "filled shield with the centered device silhouette")):
+            self.assertIn(phrase, path.read_text("utf8"), path.name)
+        sheet = (ROOT / "vendor/sill/ui/com/hezric/sill/AdaptiveScreen.java").read_text("utf8")
+        self.assertIn("circleRipple(c, R.color.sill_surface_container_highest, 8)", sheet)
+        self.assertIn("32 dp circle with a 48 dp target",
+                      (ROOT / "vendor/sill/docs/features/contracts.md").read_text("utf8"))
+        gate = (ROOT / "tests/ui_gate/com/hezric/earshot/gate"
+                / "EarshotGateInstrumentation.java").read_text("utf8")
+        for token in ("checkMainShield", "shieldOn", "shieldT", "screenshot_path",
+                      "32dp circle inset 8dp", "guard_summary_off", "captureCell"):
+            self.assertIn(token, gate)
     def test_sound_guard_sheet_source(self):
         self.assertFalse((ROOT / "SoundGuardActivity.java").exists())
         self.assertFalse((ROOT / "res/drawable/ic_guard_back.xml").exists())

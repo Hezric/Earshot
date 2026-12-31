@@ -13,23 +13,65 @@ import com.hezric.sill.R;
 final class DeviceArt extends View {
     private static final int N=120;
     private static final int[] BARS={6,15,27,13,21};
+    static final float SHIELD_HALF_WIDTH=43f;
+    static final float SHIELD_TOP=-50f;
+    static final float SHIELD_BOTTOM=53f;
+    static final float SHIELD_GLYPH_HALF=35f;
+    static final float SHIELD_GLYPH_SHIFT=-2f;
+    static final float SHIELD_REST_SCALE=.84f;
     private final android.animation.ArgbEvaluator colors=new android.animation.ArgbEvaluator();
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Outline fill=new Outline(),halo=new Outline();
+    private final Path shield=new Path(),shieldShade=new Path();
     private final float[] to=new float[N*2];
     private final PathInterpolator ease=new PathInterpolator(.2f,0,0,1);
     private final OvershootInterpolator spring=new OvershootInterpolator(1.45f);
     private final ValueAnimator loop=ValueAnimator.ofFloat(0,4620);
     private final ValueAnimator change=ValueAnimator.ofFloat(0,1);
     private final ValueAnimator tap=ValueAnimator.ofFloat(0,1);
-    private final int accent,container,surface,onContainer,variant;
+    private final ValueAnimator shieldChange=ValueAnimator.ofFloat(0,1);
+    private final int accent,container,surface,onContainer,variant,onAccent;
     private final RadialGradient glow,shadow;
     private Drawable icon,previous;
     private float fade;
     private int background;
     private int form=-1;
     private float seconds,progress,kick=1,online,startOnline;
-    private boolean visible;
+    private boolean visible,shieldOn;
+    private float shieldT;
+
+    static boolean shieldActive(int activeGuards){
+        return activeGuards>0;
+    }
+
+    static int iconIndex(int form){
+        return form==Contour.OFF?0:form;
+    }
+
+    private static void shieldShape(Path path,boolean half){
+        if(half){
+            path.moveTo(0,-49);
+            path.quadTo(2,-49,5,-48);
+            path.quadTo(22,-41,36,-39);
+            path.quadTo(43,-38,43,-30);
+            path.lineTo(43,-8);
+            path.quadTo(43,32,5,50);
+            path.quadTo(2,52,0,52);
+        }else{
+            path.moveTo(-5,-48);
+            path.quadTo(0,-50,5,-48);
+            path.quadTo(22,-41,36,-39);
+            path.quadTo(43,-38,43,-30);
+            path.lineTo(43,-8);
+            path.quadTo(43,32,5,50);
+            path.quadTo(0,53,-5,50);
+            path.quadTo(-43,32,-43,-8);
+            path.lineTo(-43,-30);
+            path.quadTo(-43,-38,-36,-39);
+            path.quadTo(-22,-41,-5,-48);
+        }
+        path.close();
+    }
 
     DeviceArt(Context c){
         super(c);
@@ -38,8 +80,11 @@ final class DeviceArt extends View {
         surface=com.hezric.sill.Expressive.color(c,R.color.sill_surface_container_highest);
         onContainer=com.hezric.sill.Expressive.color(c,R.color.sill_on_tonal);
         variant=com.hezric.sill.Expressive.color(c,R.color.sill_ink_variant);
+        onAccent=com.hezric.sill.Expressive.color(c,R.color.sill_on_primary);
         glow=new RadialGradient(0,0,118,container,container&0xffffff,Shader.TileMode.CLAMP);
         shadow=new RadialGradient(0,0,72,accent,accent&0xffffff,Shader.TileMode.CLAMP);
+        shieldShape(shield,false);
+        shieldShape(shieldShade,true);
         // The 44 s, 70 s and 3 s cycles all end together.
         loop.setDuration(4620000);
         loop.setRepeatCount(ValueAnimator.INFINITE);
@@ -54,6 +99,13 @@ final class DeviceArt extends View {
                 android.animation.Keyframe.ofFloat(.66f,1.045f),android.animation.Keyframe.ofFloat(1,1)));
         tap.setInterpolator(new android.view.animation.DecelerateInterpolator());
         tap.addUpdateListener(a->{kick=(float)a.getAnimatedValue(); invalidate();});
+        shieldChange.setDuration(380);
+        shieldChange.setInterpolator(new LinearInterpolator());
+        shieldChange.addUpdateListener(a->{
+            shieldT=(float)a.getAnimatedValue();
+            updateIconTint();
+            invalidate();
+        });
         setOnClickListener(v->{if(motion() && form!=Contour.OFF) tap.start();});
     }
 
@@ -78,6 +130,8 @@ final class DeviceArt extends View {
             loop.cancel();
             tap.cancel();
             change.cancel();
+            shieldChange.cancel();
+            shieldT=shieldOn?1f:0f;
             if(icon!=null) blend(1);
             kick=1;
         }else if(form==Contour.OFF){
@@ -85,6 +139,21 @@ final class DeviceArt extends View {
         }else if(form>=0 && !loop.isStarted()){
             loop.start();
         }
+    }
+
+    void setShield(boolean on){
+        if(shieldOn==on) return;
+        shieldOn=on;
+        shieldChange.cancel();
+        float target=on?1f:0f;
+        if(!motion()){
+            shieldT=target;
+            updateIconTint();
+            invalidate();
+            return;
+        }
+        shieldChange.setFloatValues(shieldT,target);
+        shieldChange.start();
     }
 
     void bind(int next){
@@ -103,15 +172,23 @@ final class DeviceArt extends View {
             to[i*2]=(float)(r*Math.cos(t));
             to[i*2+1]=(float)(r*Math.sin(t));
         }
-        int index=next==Contour.OFF?0:next;
+        int index=iconIndex(next);
         previous=animate?icon:null;
         icon=getContext().getDrawable(Forms.UI_ICONS[index]).mutate();
         setClickable(next!=Contour.OFF);
         icon.setBounds(-35,-35,35,35);
+        updateIconTint();
         setContentDescription(getContext().getString(next==Contour.OFF?
                 com.hezric.headphonebadge.R.string.offline:Forms.LABELS[index]));
         if(animate) change.start(); else blend(1);
         updateMotion();
+    }
+
+    private void updateIconTint(){
+        if(icon==null) return;
+        int base=(int)colors.evaluate(online,variant,onContainer);
+        float mix=Math.min(1f,shieldT*380f/250f);
+        icon.setTint((int)colors.evaluate(mix,base,onAccent));
     }
 
     private final class Outline {
@@ -143,7 +220,7 @@ final class DeviceArt extends View {
         progress=spring.getInterpolation(Math.min(1,ms/320));
         online=startOnline+((form==Contour.OFF?0:1)-startOnline)*Math.min(1,ms/300);
         background=(int)colors.evaluate(online,surface,container);
-        icon.setTint((int)colors.evaluate(online,variant,onContainer));
+        updateIconTint();
         fill.blend(ease.getInterpolation(Math.min(1,ms/650)));
         halo.blend(ease.getInterpolation(f));
         invalidate();
@@ -190,6 +267,24 @@ final class DeviceArt extends View {
         paint.setColor(background);
         canvas.drawPath(fill.path,paint);
         canvas.restore();
+        float shieldOpacity=Math.min(1f,shieldT*380f/250f);
+        float shieldEase=ease.getInterpolation(shieldT);
+        if(shieldOpacity>0f){
+            float shieldScale=SHIELD_REST_SCALE+(1f-SHIELD_REST_SCALE)*shieldEase;
+            canvas.save();
+            canvas.scale(shieldScale,shieldScale);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(null);
+            paint.setColor(accent);
+            paint.setAlpha(Math.round(255f*shieldOpacity));
+            canvas.drawPath(shield,paint);
+            paint.setColor(onContainer);
+            paint.setAlpha(Math.round(255f*.19f*shieldOpacity));
+            canvas.drawPath(shieldShade,paint);
+            canvas.restore();
+        }
+        canvas.save();
+        canvas.translate(0,SHIELD_GLYPH_SHIFT*shieldEase);
         if(previous!=null){
             canvas.save();
             canvas.scale(1-.14f*fade,1-.14f*fade);
@@ -201,5 +296,6 @@ final class DeviceArt extends View {
         float pop=.8f+.2f*progress;
         canvas.scale(pop,pop);
         icon.draw(canvas);
+        canvas.restore();
     }
 }

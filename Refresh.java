@@ -148,6 +148,7 @@ public final class Refresh extends Activity implements Expressive.BluePalette {
         ((LinearLayout.LayoutParams)screen.stage.getLayoutParams()).weight=0;
         screen.primary.setPadding(dp(16),dp(wide?4:10),dp(16),dp(6));
         art.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(wide?290:212)));
+        art.setShield(DeviceArt.shieldActive(ProtectionStore.load(this).activeCount()));
         art.bind(current==null?Contour.OFF:Forms.index(current.form));
         ((LinearLayout.LayoutParams)status.getLayoutParams()).topMargin=dp(wide?24:10);
         status.setVisibility(current==null?View.GONE:View.VISIBLE);
