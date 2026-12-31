@@ -89,8 +89,13 @@ public final class Earshot extends Application implements ServiceConnection {
 
     static void audioReconcile(Context context){
         Context app=context.getApplicationContext();
-        if(app instanceof Earshot && ((Earshot)app).safety!=null)
-            ((Earshot)app).safety.reconcile();
+        if(!(app instanceof Earshot)) return;
+        Earshot earshot=(Earshot)app;
+        if(earshot.safety==null) return;
+        if(Looper.myLooper()==Looper.getMainLooper()) earshot.safety.reconcile();
+        else earshot.main.post(()->{
+            if(earshot.safety!=null) earshot.safety.reconcile();
+        });
     }
 
     static boolean ignored(Context context,String address){

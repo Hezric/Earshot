@@ -5,6 +5,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -299,6 +300,47 @@ class ResourceTests(unittest.TestCase):
         self.assertIn("Earshot.audioReconcile", source)
         self.assertIn("setDecorFitsSystemWindows(false)", source)
         self.assertTrue((ROOT / "res/drawable/ic_guard_back.xml").is_file())
+
+    def test_ui_gate_refuses_non_empty_output(self):
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "earshot_run_ui_gate", ROOT / "tools/run_ui_gate.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scenario = root / "Earshot.json"
+            scenario.write_text("{}", "utf8")
+            for existing in (root / "out-named", root / "out-main"):
+                if existing.name == "out-named":
+                    (existing / "Earshot").mkdir(parents=True)
+                    (existing / "Earshot" / "keep.txt").write_text("keep", "utf8")
+                    argv = ["--out-dir", str(existing), "--scenario", str(scenario)]
+                else:
+                    (existing / "main").mkdir(parents=True)
+                    (existing / "main" / "keep.txt").write_text("keep", "utf8")
+                    argv = ["--out-dir", str(existing)]
+                with self.subTest(out_dir=existing.name):
+                    with mock.patch("shutil.rmtree") as rmtree, mock.patch.object(
+                            module, "run_scenario", side_effect=AssertionError("gate started")):
+                        with self.assertRaisesRegex(
+                                SystemExit, "Refusing to overwrite non-empty output directory"):
+                            module.main(argv)
+                        self.assertEqual(rmtree.call_count, 0)
+            self.assertTrue((root / "out-named" / "Earshot" / "keep.txt").is_file())
+            self.assertTrue((root / "out-main" / "main" / "keep.txt").is_file())
+
+    def test_import_reconciles_audio_main_thread(self):
+        settings = (ROOT / "EarshotSettings.java").read_text("utf8")
+        self.assertIn(
+            "afterReplace(()->Earshot.notifyChanged(context),()->Earshot.audioReconcile(context))",
+            settings)
+        earshot = (ROOT / "Earshot.java").read_text("utf8")
+        reconcile = earshot.split("static void audioReconcile(Context context){", 1)[1]
+        reconcile = reconcile.split("static boolean ignored", 1)[0]
+        self.assertIn("Looper.myLooper()==Looper.getMainLooper()", reconcile)
+        self.assertIn("main.post", reconcile)
 
     def test_shared_ui_resources_removed(self):
         for relative in (

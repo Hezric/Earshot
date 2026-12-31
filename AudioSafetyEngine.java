@@ -58,6 +58,7 @@ final class AudioSafetyEngine {
             evaluate(current, false);
             return;
         }
+        if (!current.confirmedBluetooth()) return;
         apply(guard.enforceCap(current, host.volume(), host.maxVolume(), host.settings()));
     }
 

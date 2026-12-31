@@ -99,7 +99,12 @@ final class EarshotSettings implements Settings {
             ProtectionStore.save(context,previous);
             throw e;
         }
-        Earshot.notifyChanged(context);
+        afterReplace(()->Earshot.notifyChanged(context),()->Earshot.audioReconcile(context));
+    }
+
+    static void afterReplace(Runnable notifyChanged,Runnable audioReconcile){
+        notifyChanged.run();
+        audioReconcile.run();
     }
 
     /** Validate a device map without depending on the Android JSON runtime. */

@@ -16,7 +16,6 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -119,9 +118,26 @@ def scenario_paths(args):
     return paths
 
 
+def prepare_output(out_dir, scenarios):
+    out_dir = Path(out_dir)
+    if out_dir.exists() or out_dir.is_symlink():
+        if not out_dir.is_dir():
+            raise SystemExit(f"Refusing to use output path that is not a directory: {out_dir}")
+        try:
+            existing = sorted(entry.name for entry in out_dir.iterdir())
+        except OSError as error:
+            raise SystemExit(f"Cannot inspect output directory {out_dir}: {error}") from error
+        if existing:
+            preview = ", ".join(existing[:3])
+            raise SystemExit(
+                f"Refusing to overwrite non-empty output directory: {out_dir} ({preview})")
+    for label, _ in scenarios:
+        target = out_dir / label
+        if target.exists() or target.is_symlink():
+            raise SystemExit(f"Refusing to overwrite existing scenario output: {target}")
+
+
 def run_scenario(gate, args, spec_path, scenario_path, out_dir):
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
     command = [
         "--spec", str(spec_path),
         "--apk", str(args.apk),
@@ -146,16 +162,17 @@ def run_scenario(gate, args, spec_path, scenario_path, out_dir):
         gate.capture_screenshot = original
 
 
-def main():
-    args = parser().parse_args()
+def main(argv=None):
+    args = parser().parse_args(argv)
     out_dir = args.out_dir.resolve()
     if out_dir == ROOT or out_dir.is_relative_to(ROOT):
         raise SystemExit("--out-dir must be outside the repository")
+    scenarios = scenario_paths(args)
+    prepare_output(out_dir, scenarios)
     if not args.apk.is_file():
         raise SystemExit(f"Missing APK: {args.apk}. Run python build.py first.")
     if not UI_GATE.is_file() or not UI_LINT.is_file():
         raise SystemExit("Missing vendor/sill tools; initialize the pinned submodule.")
-    scenarios = scenario_paths(args)
     lint_resources()
     before = sha256(args.apk)
     spec = gate_spec(args.spec)
@@ -164,13 +181,15 @@ def main():
     all_ok = True
     saved_environment = {name: os.environ.get(name) for name in ENV_HOME_VARS}
     try:
-        with tempfile.TemporaryDirectory(prefix="earshot-ui-home-") as home:
+        with tempfile.TemporaryDirectory(prefix="earshot-ui-home-",
+                                         ignore_cleanup_errors=True) as home:
             android_home = Path(home) / "android"
             (android_home / "avd").mkdir(parents=True)
             os.environ["ANDROID_USER_HOME"] = str(android_home)
             os.environ["ANDROID_AVD_HOME"] = str(android_home / "avd")
             os.environ["ANDROID_EMULATOR_HOME"] = str(android_home)
-            with tempfile.TemporaryDirectory(prefix="earshot-ui-spec-") as folder:
+            with tempfile.TemporaryDirectory(prefix="earshot-ui-spec-",
+                                             ignore_cleanup_errors=True) as folder:
                 spec_path = Path(folder) / "emulator.json"
                 spec_path.write_text(json.dumps(spec, indent=2) + "\n", "utf8", newline="\n")
                 for label, scenario_path in scenarios:

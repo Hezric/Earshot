@@ -12,14 +12,30 @@ final class AudioGuard {
         static final Route OTHER = new Route(Kind.OTHER, "");
         final Kind kind;
         final String address;
+        final boolean confirmed;
 
         Route(Kind kind, String address) {
-            this.kind = kind == null ? Kind.NONE : kind;
-            this.address = this.kind == Kind.BLUETOOTH && address != null ? address : "";
+            this(kind, address, false);
         }
 
+        Route(Kind kind, String address, boolean confirmed) {
+            this.kind = kind == null ? Kind.NONE : kind;
+            this.address = this.kind == Kind.BLUETOOTH && address != null ? address : "";
+            this.confirmed = this.kind == Kind.BLUETOOTH && confirmed;
+        }
+
+        /** An active Bluetooth route confirmed by the platform media-route query. */
         static Route bluetooth(String address) {
-            return new Route(Kind.BLUETOOTH, address);
+            return new Route(Kind.BLUETOOTH, address, true);
+        }
+
+        /** A Bluetooth device inferred from the connected-output list without an active-route answer. */
+        static Route inferredBluetooth(String address) {
+            return new Route(Kind.BLUETOOTH, address, false);
+        }
+
+        boolean confirmedBluetooth() {
+            return kind == Kind.BLUETOOTH && confirmed;
         }
 
         @Override public boolean equals(Object other) {
@@ -90,9 +106,9 @@ final class AudioGuard {
         return targetIndex(max, percent);
     }
 
-    /** Continuous ceiling while a Bluetooth media route is active. */
+    /** Continuous ceiling while a confirmed Bluetooth media route is active. */
     Action enforceCap(Route current, int volume, int max, Protection settings) {
-        if (current == null || current.kind != Kind.BLUETOOTH) return Action.NONE;
+        if (current == null || !current.confirmedBluetooth()) return Action.NONE;
         if (settings == null) settings = Protection.DEFAULTS;
         if (!settings.capOnBluetooth || max <= 0 || volume < 0) return Action.NONE;
         int cap = capIndex(max, settings.capPercent);
@@ -111,7 +127,8 @@ final class AudioGuard {
             if (!same && settings.limitOnConnect && max > 0 && volume >= 0) {
                 int trigger = thresholdIndex(max, settings.triggerPercent);
                 int target = targetIndex(max, settings.targetPercent);
-                if (settings.capOnBluetooth) target = Math.min(target, capIndex(max, settings.capPercent));
+                if (current.confirmed && settings.capOnBluetooth)
+                    target = Math.min(target, capIndex(max, settings.capPercent));
                 if (volume >= trigger && volume > target) return Action.lower(target);
             }
             return enforceCap(current, volume, max, settings);

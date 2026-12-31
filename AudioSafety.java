@@ -190,7 +190,8 @@ final class AudioSafety {
                 int type = device.getType();
                 if (isBluetoothMedia(type)) {
                     String address = device.getAddress();
-                    return AudioGuard.Route.bluetooth(address == null ? "" : address.trim());
+                    // Connected-output fallback cannot prove the active route; never cap on it.
+                    return AudioGuard.Route.inferredBluetooth(address == null ? "" : address.trim());
                 }
                 if (isExternalWired(type)) external = true;
                 if (type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speaker = true;

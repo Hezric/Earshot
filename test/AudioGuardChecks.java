@@ -1,6 +1,8 @@
 package com.hezric.headphonebadge;
 
 import android.media.AudioDeviceInfo;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -491,6 +493,89 @@ class AudioGuardChecks {
         check(speaker.volume == 15 && speaker.sets == 0,
                 "wired output playback is never capped");
     }
+    private static void capSkipsUnconfirmedRoute() {
+        String a = address(0xA5, 1);
+        AudioGuard.Route inferred = AudioGuard.Route.inferredBluetooth(a);
+        check(!inferred.confirmedBluetooth(), "connected-output fallback route is unconfirmed");
+        check(AudioGuard.Route.bluetooth(a).confirmedBluetooth(),
+                "media-route query result is a confirmed Bluetooth route");
+        check(inferred.equals(AudioGuard.Route.bluetooth(a)),
+                "route identity ignores the confirmation source");
+        Protection capOn = capSettings(true, false, 100, 20, true, 60);
+        AudioGuard guard = new AudioGuard();
+        check(none(guard.enforceCap(inferred, 15, 15, capOn)),
+                "unconfirmed Bluetooth route skips the continuous cap");
+        check(none(route(guard, inferred, 15, 15, capOn)),
+                "unconfirmed route event does not apply the cap");
+        Protection both = capSettings(true, true, 100, 50, true, 20);
+        AudioGuard connect = new AudioGuard();
+        AudioGuard.Action lowered = route(connect, inferred, 15, 15, both);
+        check(lowered.type == AudioGuard.ActionType.LOWER && lowered.index == 7,
+                "unconfirmed route keeps its connect target without a cap clamp");
+        AudioGuard confirmed = new AudioGuard();
+        AudioGuard.Action capped = confirmed.enforceCap(AudioGuard.Route.bluetooth(a), 15, 15, capOn);
+        check(capped.type == AudioGuard.ActionType.LOWER && capped.index == 9,
+                "confirmed active Bluetooth route enforces the cap");
+
+        FakeHost host = new FakeHost();
+        host.now = 3000L;
+        host.route = inferred;
+        host.volume = 15;
+        host.settings = capOn;
+        AudioSafetyEngine engine = new AudioSafetyEngine(host);
+        engine.restore(AudioGuard.Route.NONE);
+        engine.prime();
+        check(host.sets == 0 && host.volume == 15,
+                "priming skips the cap on an unconfirmed Bluetooth route");
+        engine.volumeChanged();
+        check(host.sets == 0 && host.volume == 15,
+                "volume changes skip the cap on an unconfirmed Bluetooth route");
+        engine.reconcile();
+        check(host.sets == 0 && host.volume == 15,
+                "reconcile skips the cap on an unconfirmed Bluetooth route");
+        host.route = AudioGuard.Route.bluetooth(a);
+        host.volume = 15;
+        engine.volumeChanged();
+        check(host.sets == 1 && host.volume == 9,
+                "confirmed route applies the cap on volume changes");
+    }
+
+    private static void importedCapBackupReconcilesAudio() {
+        String a = address(0xA6, 1);
+        FakeHost host = new FakeHost();
+        host.now = 4000L;
+        host.route = AudioGuard.Route.bluetooth(a);
+        host.volume = 15;
+        host.settings = Protection.DEFAULTS;
+        AudioSafetyEngine engine = new AudioSafetyEngine(host);
+        engine.restore(AudioGuard.Route.NONE);
+        engine.prime();
+        check(host.sets == 0 && host.volume == 15,
+                "cap off before import leaves connected Bluetooth volume untouched");
+        Map<String, Object> backup = new TreeMap<>();
+        Map<String, Object> devices = new TreeMap<>();
+        devices.put(address(0xF2, 1), "tws");
+        backup.put("devices", devices);
+        backup.put("protection", capSettings(true, true, 100, 20, true, 50).toMap());
+        EarshotSettings.Snapshot imported = EarshotSettings.parse(backup);
+        List<String> effects = new ArrayList<>();
+        EarshotSettings.afterReplace(
+                () -> effects.add("changed"),
+                () -> {
+                    effects.add("audio");
+                    host.settings = imported.protection;
+                    engine.reconcile();
+                });
+        check(effects.equals(java.util.Arrays.asList("changed", "audio")),
+                "successful import notifies the UI before reconciling audio");
+        check(host.volume == 7 && host.sets == 1,
+                "imported cap immediately lowers over-cap Bluetooth volume");
+        host.volume = 15;
+        engine.volumeChanged();
+        check(host.volume == 7 && host.sets == 2,
+                "imported cap continues guarding later raises above the cap");
+    }
+
     private static void routeClassification() {
         check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP), "A2DP is Bluetooth media");
         check(AudioSafety.isBluetoothMedia(AudioDeviceInfo.TYPE_BLE_HEADSET), "LE headset is Bluetooth media");
@@ -740,6 +825,8 @@ class AudioGuardChecks {
         connectedBluetoothManualSpeakerStaysUnmuted();
         capEnforcementMatrix();
         capVolumeChangesAndPrime();
+        capSkipsUnconfirmedRoute();
+        importedCapBackupReconcilesAudio();
         System.out.println("Audio guard checks: " + checks + " passed");
     }
 }
